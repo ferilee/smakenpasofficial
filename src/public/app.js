@@ -21,7 +21,7 @@ const navItems = [
 
 const navGroups = [
   { label: "Akademik", items: [["Program Keahlian", "/program-keahlian"], ["Guru & Tendik", "/guru-tendik"], ["Siswa", "/siswa"]] },
-  { label: "Informasi", items: [["Berita", "/berita"], ["Pengumuman", "/pengumuman"], ["Agenda", "/agenda"], ["Galeri", "/galeri"], ["Unduhan", "/unduhan"]] }
+  { label: "Informasi", items: [["Berita", "/berita"], ["Serambi Guru", "/serambi"], ["Pengumuman", "/pengumuman"], ["Agenda", "/agenda"], ["Galeri", "/galeri"], ["Unduhan", "/unduhan"]] }
 ];
 
 function navLink([label, url]) {
@@ -49,6 +49,7 @@ const mobileMoreNav = [
   ["Profil", "/profil", "school"],
   ["Siswa", "/siswa", "book"],
   ["Guru & Tendik", "/guru-tendik", "users"],
+  ["Serambi Guru", "/serambi", "book"],
   ["Agenda", "/agenda", "calendar"],
   ["Unduhan", "/unduhan", "download"],
   ["Pengaduan", "/pengaduan", "report"],
@@ -2968,11 +2969,17 @@ async function articlePage(slug) {
       <section><div class="container"><p class="empty">Silakan kembali ke daftar berita.</p><a class="btn" href="/berita">Semua Berita</a></div></section></main>`, data);
   }
   const cover = validImageUrl(article.coverUrl) || "";
+  const isSerambi = String(article.rubric || "") === "serambi";
+  const hero = isSerambi
+    ? `<section class="page-hero"><div class="container"><span class="badge serambi-badge">Serambi Guru</span><h1>${article.title}</h1><p>Serambi Guru · ${dateId(article.publishedAt)}</p></div></section>`
+    : pageHero(article.title, `Berita Sekolah · ${dateId(article.publishedAt)}`);
   return layout(`<main>
-    ${pageHero(article.title, `Berita Sekolah · ${dateId(article.publishedAt)}`)}
+    ${hero}
     <section><div class="container article-container">
+      ${isSerambi ? `<p class="article-byline">Ditulis oleh ${esc(article.authorName || "-")}</p>` : ""}
       ${cover ? `<img class="article-cover" src="${esc(cover)}" alt="${esc(article.title)}">` : ""}
       <article class="prose markdown-content article-body">${renderMarkdownBlock(article.content || "")}</article>
+      ${isSerambi ? `<hr class="article-divider"><p class="article-disclaimer">Tulisan ini adalah pandangan pribadi penulis, bukan pernyataan resmi SMK Negeri Pasirian.</p>` : ""}
       <div class="reaction-bar" data-reactions data-slug="${esc(article.slug)}">
         <p class="reaction-title">Berikan reaksimu untuk berita ini</p>
         <div class="reaction-buttons">
@@ -3169,6 +3176,42 @@ async function beritaPage() {
               <a class="btn" href="${esc(wordpressUrl)}" target="_blank" rel="noopener noreferrer">Buka Blog Sekolah</a>
             </div>
           </aside>
+        </div>
+      </div>
+    </section>
+  </main>`, data);
+}
+
+function serambiCard(article) {
+  const href = `/berita/${encodeURIComponent(article.slug || "")}`;
+  const image = validImageUrl(article.coverUrl) || "/Logo_SMKNPasirian.png";
+  return `<article class="news-card">
+    <a class="news-card-cover" href="${esc(href)}">
+      <img src="${esc(image)}" alt="${esc(article.title || "Tulisan Serambi Guru")}">
+    </a>
+    <div class="news-card-body">
+      <span class="badge">${esc(dateId(article.publishedAt || article.createdAt))}</span>
+      <h3>${esc(article.title || "Tulisan Serambi Guru")}</h3>
+      <p class="news-card-byline">oleh ${esc(article.authorName || "-")}</p>
+      <p>${esc(article.excerpt || "Tulisan terbaru dari guru SMKN Pasirian.")}</p>
+      <a class="btn ghost" href="${esc(href)}">Baca Tulisan</a>
+    </div>
+  </article>`;
+}
+
+async function serambiPage() {
+  const data = await loadHome();
+  let items = [];
+  try {
+    const rows = await api("/api/public/serambi");
+    items = Array.isArray(rows) ? rows : [];
+  } catch { items = []; }
+  return layout(`<main>
+    ${pageHero("Serambi Guru", "Tulisan para guru SMKN Pasirian — praktik baik, refleksi, dan cerita dari kelas.")}
+    <section class="news-list-section">
+      <div class="container">
+        <div class="news-card-grid">
+          ${items.length ? items.map(serambiCard).join("") : '<p class="empty">Belum ada tulisan di Serambi Guru. Nantikan tulisan para guru kami.</p>'}
         </div>
       </div>
     </section>
@@ -3411,6 +3454,7 @@ async function render() {
     else if (path === "/pengumuman") app.innerHTML = await announcementsPage();
     else if (path === "/unduhan") app.innerHTML = await collectionPage("/api/downloads", "Unduhan", "Dokumen resmi sekolah yang dapat diunduh.", (item) => `<article class="card"><span class="badge">${esc(item.category)}</span><h3>${esc(item.title)}</h3><div class="markdown-content">${renderMarkdownBlock(item.description)}</div><p>${esc(item.fileType)} - ${esc(item.fileSize)}</p><a class="btn ghost" href="${esc(item.fileUrl)}">Download</a></article>`);
     else if (path === "/berita") app.innerHTML = await beritaPage();
+    else if (path === "/serambi") app.innerHTML = await serambiPage();
     else if (path.startsWith("/berita/")) app.innerHTML = await articlePage(decodeURIComponent(path.replace("/berita/", "")));
     else if (path === "/kontak") app.innerHTML = await contactPage();
     else if (path === "/pengaduan") app.innerHTML = await complaintPage();
@@ -3442,7 +3486,7 @@ async function render() {
         }
       });
     }
-    const pageTitles = { "/": "Beranda", "/ppdb": "PPDB", "/profil": "Profil Sekolah", "/program-keahlian": "Program Keahlian", "/guru-tendik": "Guru & Tendik", "/siswa": "Portal Siswa", "/galeri": "Galeri", "/agenda": "Agenda", "/pengumuman": "Pengumuman", "/unduhan": "Unduhan", "/berita": "Berita", "/kontak": "Kontak", "/pengaduan": "Pengaduan" };
+    const pageTitles = { "/": "Beranda", "/ppdb": "PPDB", "/profil": "Profil Sekolah", "/program-keahlian": "Program Keahlian", "/guru-tendik": "Guru & Tendik", "/siswa": "Portal Siswa", "/galeri": "Galeri", "/agenda": "Agenda", "/pengumuman": "Pengumuman", "/unduhan": "Unduhan", "/berita": "Berita", "/serambi": "Serambi Guru", "/kontak": "Kontak", "/pengaduan": "Pengaduan" };
     const titleKey = Object.keys(pageTitles).find((key) => key !== "/" && path.startsWith(key)) || "/";
     document.title = `${pageTitles[titleKey]} | SMK Negeri Pasirian`;
     setupHeroCarousel();

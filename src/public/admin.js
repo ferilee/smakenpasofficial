@@ -9,7 +9,7 @@ const resources = {
   agendas: { title: "Agenda", path: "/api/agendas", fields: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"] },
   agendaRegistrations: { title: "Pendaftar Agenda", path: "/api/agenda-registrations", fields: ["agendaId", "schoolName", "participantName"] },
   announcements: { title: "Pengumuman", path: "/api/announcements", fields: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
-  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "publishedAt"] },
+  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "publishedAt"] },
   comments: { title: "Komentar Berita", path: "/api/comments", fields: ["name", "body", "status", "articleId"] },
   studentInfos: { title: "Info Siswa", path: "/api/student-infos", fields: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
   studentServices: { title: "Layanan Siswa", path: "/api/student-services", fields: ["title", "description", "url", "icon", "sortOrder", "isActive"] },
@@ -95,6 +95,7 @@ const adminMenuGroups = [
 let active = "majors";
 let rows = [];
 let complaintStatusFilter = "all";
+let articleRubricFilter = "all";
 let workshopSubmissionFilter = "pending";
 let teacherSearchQuery = "";
 let adminActionsBound = false;
@@ -130,7 +131,8 @@ const editorGroups = [
   { key: "kesiswaan", label: "Waka Kesiswaan" },
   { key: "sarpras", label: "Waka Sarpras" },
   { key: "konsentrasi", label: "Ketua Konsentrasi Keahlian" },
-  { key: "tu", label: "Tata Usaha" }
+  { key: "tu", label: "Tata Usaha" },
+  { key: "penulis", label: "Guru Penulis" }
 ];
 
 const editorGroupLabels = Object.fromEntries(editorGroups.map((group) => [group.key, group.label]));
@@ -420,6 +422,7 @@ async function api(path, options = {}) {
 }
 
 function fieldLabel(field) {
+  if (field === "rubric") return "Rubrik";
   if (field === "body") return "Isi Komentar";
   if (field === "articleId") return "ID Artikel";
   if (field === "agendaId") return "ID Agenda";
@@ -512,6 +515,22 @@ function markdownField(field, value, { rows = 8, hint = "", label = fieldLabel(f
 function formFields(config, item = {}) {
   return config.fields.map((field) => {
     const value = esc(item[field] ?? "");
+    if (field === "rubric") {
+      // Rubrik hanya untuk artikel. Admin memilih; penulis otomatis Serambi
+      // (ditegakkan server); editor kelompok lain tidak melihat kontrol ini.
+      if (config.path !== "/api/articles") return "";
+      if (currentAdminUser?.role === "admin") {
+        const selected = String(item[field] || "berita").trim().toLowerCase() === "serambi" ? "serambi" : "berita";
+        return `<div class="field"><label>${fieldLabel(field)}</label><select name="${field}">
+          <option value="berita" ${selected === "berita" ? "selected" : ""}>Berita</option>
+          <option value="serambi" ${selected === "serambi" ? "selected" : ""}>Serambi Guru</option>
+        </select><p class="hint">Tulisan Serambi Guru tampil di halaman /serambi, bukan di daftar Berita.</p></div>`;
+      }
+      if (currentAdminUser?.role === "editor" && currentAdminUser?.editorGroup === "penulis") {
+        return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Rubrik: Serambi Guru (otomatis untuk penulis)</p></div>`;
+      }
+      return "";
+    }
     if (field === "status") {
       const selected = String(item[field] || "").trim().toLowerCase();
       const statusOptions = config.path === "/api/articles"
@@ -1704,7 +1723,9 @@ async function resourcePage(key) {
   rows = await api(config.path);
   const filteredRows = key === "complaints"
     ? rows.filter((row) => complaintStatusFilter === "all" ? true : String(row.status || "") === complaintStatusFilter)
-    : rows;
+    : key === "articles"
+      ? rows.filter((row) => articleRubricFilter === "all" ? true : String(row.rubric || "berita") === articleRubricFilter)
+      : rows;
   const rowMarkup = (row) => {
     const title = key === "users"
       ? `${row.name || row.username || "-"} (${row.role || "-"})`
@@ -1715,7 +1736,7 @@ async function resourcePage(key) {
     return `
           <tr data-resource-row data-search="${esc([row.name, row.position, row.subject, row.expertise, row.status, row.email, row.whatsapp, row.districtName, row.villageName].filter(Boolean).join(" ").toLowerCase())}">
             <td>${row.id}</td>
-            <td>${esc(title)}</td>
+            <td>${esc(title)}${key === "articles" && String(row.rubric || "") === "serambi" ? ' <span class="badge">Serambi</span>' : ""}</td>
             <td>${esc(info)}</td>
             ${key === "complaints" ? `<td>${esc(formatComplaintDate(row.createdAt))}</td>` : ""}
             <td>
@@ -1735,6 +1756,7 @@ async function resourcePage(key) {
       <div><h1>${config.title}</h1><p>Kelola data ${config.title.toLowerCase()}.</p></div>
       <div class="toolbar-actions">
         ${key === "teachers" ? '<button class="btn ghost" id="open-template-sheet">Template Google Sheets</button><button class="btn secondary" id="import-sheet">Import Google Sheets</button>' : ""}
+        ${key === "articles" ? `<select id="article-rubric-filter" class="admin-filter"><option value="all" ${articleRubricFilter === "all" ? "selected" : ""}>Semua Rubrik</option><option value="berita" ${articleRubricFilter === "berita" ? "selected" : ""}>Berita</option><option value="serambi" ${articleRubricFilter === "serambi" ? "selected" : ""}>Serambi Guru</option></select>` : ""}
         ${key === "complaints" ? `<select id="complaint-status-filter" class="admin-filter"><option value="all" ${complaintStatusFilter === "all" ? "selected" : ""}>Semua Status</option><option value="new" ${complaintStatusFilter === "new" ? "selected" : ""}>Baru</option><option value="reviewed" ${complaintStatusFilter === "reviewed" ? "selected" : ""}>Ditinjau</option><option value="resolved" ${complaintStatusFilter === "resolved" ? "selected" : ""}>Selesai</option></select>` : ""}
         ${key === "agendaRegistrations" ? '<button class="btn ghost" type="button" data-export-registrations>Unduh CSV</button>' : ""}
         <button class="btn" id="add">Tambah</button>
@@ -1780,6 +1802,12 @@ async function resourcePage(key) {
     document.querySelector("#complaint-status-filter")?.addEventListener("change", (event) => {
       complaintStatusFilter = String(event.target.value || "all");
       resourcePage("complaints");
+    });
+  }
+  if (key === "articles") {
+    document.querySelector("#article-rubric-filter")?.addEventListener("change", (event) => {
+      articleRubricFilter = String(event.target.value || "all");
+      resourcePage("articles");
     });
   }
   await updateMenuBadges();

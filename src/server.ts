@@ -54,7 +54,7 @@ Sitemap: https://web.smkpasirian-lmj.sch.id/sitemap.xml
 `));
 app.get("/sitemap.xml", (c) => {
   const origin = "https://web.smkpasirian-lmj.sch.id";
-  const paths = ["/", "/profil", "/ppdb", "/siswa", "/program-keahlian", "/guru-tendik", "/galeri", "/agenda", "/pengumuman", "/unduhan", "/berita", "/kontak", "/pengaduan"];
+  const paths = ["/", "/profil", "/ppdb", "/siswa", "/program-keahlian", "/guru-tendik", "/galeri", "/agenda", "/pengumuman", "/unduhan", "/berita", "/serambi", "/kontak", "/pengaduan"];
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map((path) => `  <url><loc>${origin}${path}</loc></url>`).join("\n")}\n</urlset>\n`;
   return c.body(body, 200, { "content-type": "application/xml; charset=utf-8" });
 });
