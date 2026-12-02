@@ -194,6 +194,7 @@ export const articles = sqliteTable("articles", {
   content: text("content").notNull().default(""),
   coverUrl: text("cover_url").notNull().default(""),
   status: text("status").notNull().default("draft"),
+  rubric: text("rubric").notNull().default("berita"),
   authorName: text("author_name").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
   publishedAt: text("published_at").notNull().default(sql`CURRENT_TIMESTAMP`),

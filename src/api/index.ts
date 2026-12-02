@@ -78,7 +78,8 @@ const editorGroups = [
   { key: "kesiswaan", label: "Waka Kesiswaan" },
   { key: "sarpras", label: "Waka Sarpras" },
   { key: "konsentrasi", label: "Ketua Konsentrasi Keahlian" },
-  { key: "tu", label: "Tata Usaha" }
+  { key: "tu", label: "Tata Usaha" },
+  { key: "penulis", label: "Guru Penulis" }
 ] as const;
 
 const editorGroupKeys: string[] = editorGroups.map((group) => group.key);
@@ -97,7 +98,7 @@ const tableFields = {
   agendas: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"],
   agendaRegistrations: ["agendaId", "schoolName", "participantName"],
   announcements: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
-  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "publishedAt"],
+  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "publishedAt"],
   comments: ["articleId", "userId", "name", "body", "status"],
   studentInfos: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
   studentServices: ["title", "description", "url", "icon", "sortOrder", "isActive"],
@@ -283,6 +284,9 @@ function normalizeBody(resource: keyof typeof tableFields, body: Record<string, 
     if ("tiktok" in data) data.tiktok = socialProfileUrl("tiktok", String(data.tiktok || ""));
     if ("facebook" in data) data.facebook = socialProfileUrl("facebook", String(data.facebook || ""));
     if ("youtube" in data) data.youtube = socialProfileUrl("youtube", String(data.youtube || ""));
+  }
+  if (resource === "articles" && "rubric" in data) {
+    data.rubric = String(data.rubric || "").trim().toLowerCase() === "serambi" ? "serambi" : "berita";
   }
   if (resource === "testimonials") {
     data.whatsapp = socialProfileUrl("whatsapp", String(data.whatsapp || ""));
@@ -523,6 +527,17 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
     if (resource === "articles") {
       data.updatedBy = user.name;
       if (isCreate && !String(data.authorName || "").trim()) data.authorName = user.name;
+      // Rubrik Serambi Guru: penulis selalu serambi (server yang menentukan,
+      // bukan formulir); editor kelompok lain tidak berhak menetapkan rubrik —
+      // buat baru mengikuti bawaan 'berita', ubahan mempertahankan nilai lama.
+      // Admin lolos apa adanya (sudah divalidasi normalizeBody).
+      if (user.role === "editor") {
+        if (normalizeEditorGroup((user as any).editorGroup) === "penulis") {
+          data.rubric = "serambi";
+        } else {
+          delete data.rubric;
+        }
+      }
     }
   }
 
@@ -1171,8 +1186,15 @@ export function apiRoutes() {
   )));
 
   const isPublishedArticle = sql`coalesce(nullif(lower(trim(${articles.status})), ''), 'draft') = 'published'`;
+  const isSerambiArticle = sql`coalesce(nullif(lower(trim(${articles.rubric})), ''), 'berita') = 'serambi'`;
+  // Daftar publik Berita hanya memuat berita resmi; tulisan Serambi Guru
+  // punya pintunya sendiri di /public/serambi dan tidak dicampur ke beranda.
   app.get("/public/articles", async (c) => c.json(ok(
-    await db.select().from(articles).where(isPublishedArticle).orderBy(desc(articles.publishedAt)).limit(50)
+    await db.select().from(articles).where(and(isPublishedArticle, sql`not (${isSerambiArticle})`)).orderBy(desc(articles.publishedAt)).limit(50)
+  )));
+  app.get("/public/serambi", async (c) => c.json(ok(
+    await db.select().from(articles).where(and(isPublishedArticle, isSerambiArticle))
+      .orderBy(sql`coalesce(nullif(trim(${articles.publishedAt}), ''), ${articles.createdAt}) desc`).limit(50)
   )));
   app.get("/public/articles/:slug", async (c) => {
     const row = await db.select().from(articles).where(and(eq(articles.slug, String(c.req.param("slug") || "")), isPublishedArticle)).get();

@@ -1350,3 +1350,180 @@ describe("ruang workshop", () => {
     expect(queue.data).toHaveLength(0);
   });
 });
+
+describe("serambi guru rubric", () => {
+  const createdUserIds: number[] = [];
+  const createdArticleIds: number[] = [];
+
+  async function createEditor(username: string, editorGroup: string) {
+    const created = await json(await adminRequest("/users", jsonInit("POST", {
+      name: `Editor ${username}`,
+      username,
+      email: `${username}@test.local`,
+      password: "secret123",
+      role: "editor",
+      editorGroup,
+      majorId: 0
+    })));
+    createdUserIds.push(created.data.id);
+    return { id: created.data.id, cookie: `session=${testToken(created.data.id)}` };
+  }
+
+  function asUserJson(cookie: string, path: string, method: string, body: Record<string, unknown>) {
+    return request(path, {
+      ...jsonInit(method, body),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+  }
+
+  beforeAll(async () => {
+    const access = await json(await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { penulis: ["articles"], humas: ["articles"] }
+    })));
+    expect(access.data.groups.some((group: any) => group.key === "penulis" && group.label === "Guru Penulis")).toBe(true);
+    expect(access.data.groupPermissions.penulis).toEqual(["articles"]);
+  });
+
+  afterAll(async () => {
+    for (const id of createdArticleIds) await adminRequest(`/articles/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("migration adds the rubric column and stays idempotent", async () => {
+    const { migrate } = await import("../src/db/migrate");
+    const { sqlite } = await import("../src/db/client");
+    migrate();
+    migrate();
+    const columns = sqlite.prepare("PRAGMA table_info(articles)").all() as { name: string }[];
+    expect(columns.filter((column) => column.name === "rubric")).toHaveLength(1);
+  });
+
+  test("penulis editor is forced to serambi and stays draft-only", async () => {
+    const penulis = await createEditor("penulistest", "penulis");
+
+    const me = await json(await request("/auth/me", { headers: { Cookie: penulis.cookie } }));
+    expect(me.data.editorGroup).toBe("penulis");
+    expect(me.data.permissions).toEqual(["articles"]);
+
+    const res = await asUserJson(penulis.cookie, "/articles", "POST", {
+      title: "Tulisan Serambi Penulis",
+      content: "Refleksi mengajar dari guru penulis.",
+      status: "published",
+      rubric: "berita"
+    });
+    const created = await json(res);
+    expect(res.status).toBe(201);
+    expect(created.data.rubric).toBe("serambi");
+    expect(created.data.status).toBe("draft");
+    createdArticleIds.push(created.data.id);
+
+    const edited = await json(await asUserJson(penulis.cookie, `/articles/${created.data.id}`, "PUT", {
+      title: "Tulisan Serambi Penulis",
+      content: "Revisi tulisan.",
+      rubric: "berita"
+    }));
+    expect(edited.data.rubric).toBe("serambi");
+  });
+
+  test("admin sets rubric freely and other editors cannot set it", async () => {
+    const serambi = await json(await adminRequest("/articles", jsonInit("POST", {
+      title: "Artikel Serambi Admin",
+      content: "Ditetapkan admin sebagai serambi.",
+      status: "published",
+      rubric: "serambi"
+    })));
+    expect(serambi.data.rubric).toBe("serambi");
+    createdArticleIds.push(serambi.data.id);
+
+    const plain = await json(await adminRequest("/articles", jsonInit("POST", {
+      title: "Artikel Berita Admin",
+      content: "Berita resmi sekolah.",
+      status: "published"
+    })));
+    expect(plain.data.rubric).toBe("berita");
+    createdArticleIds.push(plain.data.id);
+
+    const moved = await json(await adminRequest(`/articles/${plain.data.id}`, jsonInit("PUT", {
+      title: "Artikel Berita Admin",
+      content: "Berita resmi sekolah.",
+      status: "published",
+      rubric: "serambi"
+    })));
+    expect(moved.data.rubric).toBe("serambi");
+    const movedBack = await json(await adminRequest(`/articles/${plain.data.id}`, jsonInit("PUT", {
+      title: "Artikel Berita Admin",
+      content: "Berita resmi sekolah.",
+      status: "published",
+      rubric: "berita"
+    })));
+    expect(movedBack.data.rubric).toBe("berita");
+
+    const humas = await createEditor("humasrubric", "humas");
+    const humasCreated = await json(await asUserJson(humas.cookie, "/articles", "POST", {
+      title: "Berita Editor Humas Rubrik",
+      content: "Editor lain tidak menetapkan rubrik.",
+      rubric: "serambi"
+    }));
+    expect(humasCreated.data.rubric).toBe("berita");
+    createdArticleIds.push(humasCreated.data.id);
+
+    const humasEdited = await json(await asUserJson(humas.cookie, `/articles/${serambi.data.id}`, "PUT", {
+      title: "Artikel Serambi Admin",
+      content: "Disunting editor humas.",
+      rubric: "berita"
+    }));
+    expect(humasEdited.data.rubric).toBe("serambi");
+  });
+
+  test("public lists separate serambi from berita and detail serves serambi", async () => {
+    const serambiPublished = await json(await adminRequest("/articles", jsonInit("POST", {
+      title: "Serambi Terbit Publik",
+      slug: "serambi-terbit-publik",
+      content: "Tulisan guru yang sudah terbit.",
+      status: "published",
+      rubric: "serambi",
+      publishedAt: "2026-12-02"
+    })));
+    createdArticleIds.push(serambiPublished.data.id);
+
+    const serambiDraft = await json(await adminRequest("/articles", jsonInit("POST", {
+      title: "Serambi Draf Publik",
+      slug: "serambi-draf-publik",
+      content: "Masih draf.",
+      status: "draft",
+      rubric: "serambi"
+    })));
+    createdArticleIds.push(serambiDraft.data.id);
+
+    const beritaPublished = await json(await adminRequest("/articles", jsonInit("POST", {
+      title: "Berita Terbit Publik",
+      slug: "berita-terbit-publik",
+      content: "Berita resmi yang sudah terbit.",
+      status: "published",
+      rubric: "berita",
+      publishedAt: "2026-12-01"
+    })));
+    createdArticleIds.push(beritaPublished.data.id);
+
+    const beritaList = await json(await request("/public/articles"));
+    const beritaSlugs = beritaList.data.map((row: any) => row.slug);
+    expect(beritaSlugs).toContain("berita-terbit-publik");
+    expect(beritaSlugs).not.toContain("serambi-terbit-publik");
+    expect(beritaSlugs).not.toContain("serambi-draf-publik");
+
+    const serambiList = await json(await request("/public/serambi"));
+    const serambiSlugs = serambiList.data.map((row: any) => row.slug);
+    expect(serambiSlugs).toContain("serambi-terbit-publik");
+    expect(serambiSlugs).not.toContain("serambi-draf-publik");
+    expect(serambiSlugs).not.toContain("berita-terbit-publik");
+    const first = serambiList.data.find((row: any) => row.slug === "serambi-terbit-publik");
+    expect(first.rubric).toBe("serambi");
+    expect(first).toHaveProperty("authorName");
+
+    const detail = await json(await request("/public/articles/serambi-terbit-publik"));
+    expect(detail.data.slug).toBe("serambi-terbit-publik");
+    expect(detail.data.rubric).toBe("serambi");
+  });
+});
