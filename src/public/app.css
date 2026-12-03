@@ -2613,6 +2613,10 @@ section { padding: 58px 0; }
 .news-list-section {
   padding-top: 22px;
 }
+.major-news-section {
+  display: grid;
+  gap: 16px;
+}
 .news-card-grid,
 .news-featured-grid {
   display: grid;

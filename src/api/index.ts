@@ -114,7 +114,7 @@ const tableFields = {
   agendas: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"],
   agendaRegistrations: ["agendaId", "schoolName", "participantName"],
   announcements: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
-  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "publishedAt"],
+  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "majorId", "publishedAt"],
   comments: ["articleId", "userId", "name", "body", "status"],
   studentInfos: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
   studentServices: ["title", "description", "url", "icon", "sortOrder", "isActive"],
@@ -303,6 +303,11 @@ function normalizeBody(resource: keyof typeof tableFields, body: Record<string, 
   }
   if (resource === "articles" && "rubric" in data) {
     data.rubric = String(data.rubric || "").trim().toLowerCase() === "serambi" ? "serambi" : "berita";
+  }
+  if (resource === "articles" && "majorId" in data) {
+    // Jurusan terkait bersifat opsional: nilai kosong/0/tidak valid = tanpa jurusan (null).
+    const majorId = normalizeMajorId(data.majorId);
+    data.majorId = majorId > 0 ? majorId : null;
   }
   if (resource === "testimonials") {
     data.whatsapp = socialProfileUrl("whatsapp", String(data.whatsapp || ""));
@@ -562,6 +567,32 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
           data.rubric = "serambi";
         } else {
           delete data.rubric;
+        }
+      }
+      // Jurusan terkait (Berita Jurusan), meniru pola rubrik: ketua
+      // konsentrasi yang terikat satu jurusan (majorId > 0) selalu menandai
+      // artikelnya dengan jurusannya sendiri — nilai kiriman diabaikan.
+      // Editor lain tidak berhak menetapkan jurusan: buat baru tanpa jurusan
+      // (null), ubahan mempertahankan nilai yang tersimpan.
+      if (user.role === "editor") {
+        const ownMajorId = normalizeEditorGroup((user as any).editorGroup) === "konsentrasi"
+          ? normalizeMajorId((user as any).majorId)
+          : 0;
+        if (ownMajorId > 0) {
+          data.majorId = ownMajorId;
+        } else {
+          delete data.majorId;
+        }
+      } else if (user.role === "admin" && "majorId" in data) {
+        // Admin bebas memilih jurusan yang ada atau mengosongkannya. Id
+        // jurusan yang tidak dikenal dianggap "tanpa jurusan" (null),
+        // mengikuti gaya normalisasi longgar normalizeMajorId.
+        const requestedMajorId = normalizeMajorId(data.majorId);
+        if (requestedMajorId > 0) {
+          const major = await db.select({ id: majors.id }).from(majors).where(eq(majors.id, requestedMajorId)).get();
+          data.majorId = major ? requestedMajorId : null;
+        } else {
+          data.majorId = null;
         }
       }
     }
@@ -1240,6 +1271,19 @@ export function apiRoutes() {
     await db.select().from(articles).where(and(isPublishedArticle, isSerambiArticle))
       .orderBy(sql`coalesce(nullif(trim(${articles.publishedAt}), ''), ${articles.createdAt}) desc`).limit(50)
   )));
+  // Berita Jurusan: maksimal 3 berita resmi terbit terbaru yang ditandai
+  // jurusan ini, untuk blok "Berita & Kegiatan Jurusan" di halaman jurusan.
+  // Tulisan Serambi tidak pernah tampil di sini walau admin menandainya,
+  // dan draf tidak pernah tampil.
+  app.get("/public/majors/:id/news", async (c) => {
+    const majorId = Number(c.req.param("id"));
+    if (!Number.isFinite(majorId) || majorId <= 0) return c.json(ok([]));
+    const rows = await db.select().from(articles)
+      .where(and(isPublishedArticle, sql`not (${isSerambiArticle})`, eq(articles.majorId, majorId)))
+      .orderBy(sql`coalesce(nullif(trim(${articles.publishedAt}), ''), ${articles.createdAt}) desc`)
+      .limit(3);
+    return c.json(ok(rows));
+  });
   app.get("/public/articles/:slug", async (c) => {
     const row = await db.select().from(articles).where(and(eq(articles.slug, String(c.req.param("slug") || "")), isPublishedArticle)).get();
     if (!row) return c.json(fail("Artikel tidak ditemukan.", 404), 404);

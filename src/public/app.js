@@ -3245,6 +3245,11 @@ async function majorDetailPage(slug) {
   }
   const image = major.imageUrl || makeMajorIllustration(major.name, Number(major.id || 0));
   const profileMarkdown = String(major.profileMarkdown || "").trim() || majorFallbackProfile(major);
+  let majorNews = [];
+  try {
+    const newsRows = await api(`/api/public/majors/${major.id}/news`);
+    majorNews = Array.isArray(newsRows) ? newsRows : [];
+  } catch { majorNews = []; }
   return layout(`
     <main>
       ${pageHero(major.name, "Profil konsentrasi keahlian, kompetensi, fasilitas praktik, dan prospek kerja.")}
@@ -3257,6 +3262,10 @@ async function majorDetailPage(slug) {
             <span class="major-profile-tag">${esc(fieldCategoryLabel(major.fieldCategory))}</span>
             ${renderMajorProfileAccordion(profileMarkdown)}
           </article>
+          ${majorNews.length ? `<div class="major-news-section">
+            ${sectionHead("Berita & Kegiatan Jurusan", `Kabar terbaru dari ${esc(major.name)}.`)}
+            <div class="news-card-grid">${majorNews.map((article) => newsCard(localArticleCardItem(article))).join("")}</div>
+          </div>` : ""}
           <div class="actions major-detail-actions">
             ${major.profileCtaUrl ? `<a class="btn secondary" href="${esc(major.profileCtaUrl)}" target="_blank" rel="noopener noreferrer">${esc(major.profileCtaLabel || "Lihat Album Foto/Video")}</a>` : ""}
             <a class="btn" href="/program-keahlian">Kembali ke Program Keahlian</a>

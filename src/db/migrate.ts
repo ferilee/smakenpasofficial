@@ -108,6 +108,9 @@ export function migrate() {
     if (!articleColumns.some((column) => column.name === "rubric")) {
       sqlite.run("ALTER TABLE articles ADD COLUMN rubric TEXT NOT NULL DEFAULT 'berita'");
     }
+    if (!articleColumns.some((column) => column.name === "major_id")) {
+      sqlite.run("ALTER TABLE articles ADD COLUMN major_id INTEGER");
+    }
 
     const testimonialColumns = sqlite.prepare("PRAGMA table_info(testimonials)").all() as { name: string }[];
     if (!testimonialColumns.some((column) => column.name === "whatsapp")) {

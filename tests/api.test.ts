@@ -1698,3 +1698,189 @@ describe("penulis email domain restriction", () => {
     expect(blockedEdit.status).toBe(403);
   });
 });
+
+describe("berita jurusan (penanda jurusan artikel)", () => {
+  const createdUserIds: number[] = [];
+  const createdArticleIds: number[] = [];
+  let majorAId = 0;
+  let majorBId = 0;
+
+  async function createEditor(username: string, editorGroup: string, majorId = 0) {
+    const created = await json(await adminRequest("/users", jsonInit("POST", {
+      name: `Editor ${username}`,
+      username,
+      email: `${username}@test.local`,
+      password: "secret123",
+      role: "editor",
+      editorGroup,
+      majorId
+    })));
+    createdUserIds.push(created.data.id);
+    return { id: created.data.id, cookie: `session=${testToken(created.data.id)}` };
+  }
+
+  function asUserJson(cookie: string, path: string, method: string, body: Record<string, unknown>) {
+    return request(path, {
+      ...jsonInit(method, body),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+  }
+
+  async function adminArticle(body: Record<string, unknown>) {
+    const created = await json(await adminRequest("/articles", jsonInit("POST", body)));
+    createdArticleIds.push(created.data.id);
+    return created.data;
+  }
+
+  beforeAll(async () => {
+    await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { konsentrasi: ["articles", "majors"], humas: ["articles"] }
+    }));
+    const majorA = await json(await adminRequest("/majors", jsonInit("POST", { name: "Jurusan Berita A" })));
+    const majorB = await json(await adminRequest("/majors", jsonInit("POST", { name: "Jurusan Berita B" })));
+    majorAId = majorA.data.id;
+    majorBId = majorB.data.id;
+  });
+
+  afterAll(async () => {
+    for (const id of createdArticleIds) await adminRequest(`/articles/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    if (majorAId) await adminRequest(`/majors/${majorAId}`, { method: "DELETE" });
+    if (majorBId) await adminRequest(`/majors/${majorBId}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("migration adds the major_id column and stays idempotent", async () => {
+    const { migrate } = await import("../src/db/migrate");
+    const { sqlite } = await import("../src/db/client");
+    migrate();
+    migrate();
+    const columns = sqlite.prepare("PRAGMA table_info(articles)").all() as { name: string }[];
+    expect(columns.filter((column) => column.name === "major_id")).toHaveLength(1);
+  });
+
+  test("konsentrasi editor with a major is forced to tag the own major", async () => {
+    const editor = await createEditor("konsentrasijurusan", "konsentrasi", majorAId);
+
+    const res = await asUserJson(editor.cookie, "/articles", "POST", {
+      title: "Berita Jurusan Konsentrasi",
+      content: "Kegiatan jurusan sendiri.",
+      status: "published",
+      majorId: majorBId
+    });
+    const created = await json(res);
+    expect(res.status).toBe(201);
+    expect(created.data.majorId).toBe(majorAId);
+    expect(created.data.status).toBe("draft");
+    createdArticleIds.push(created.data.id);
+
+    const editedOther = await json(await asUserJson(editor.cookie, `/articles/${created.data.id}`, "PUT", {
+      title: "Berita Jurusan Konsentrasi",
+      content: "Revisi isi.",
+      majorId: majorBId
+    }));
+    expect(editedOther.data.majorId).toBe(majorAId);
+
+    const editedCleared = await json(await asUserJson(editor.cookie, `/articles/${created.data.id}`, "PUT", {
+      title: "Berita Jurusan Konsentrasi",
+      content: "Revisi isi lagi.",
+      majorId: ""
+    }));
+    expect(editedCleared.data.majorId).toBe(majorAId);
+  });
+
+  test("konsentrasi editor without a major cannot set a major", async () => {
+    const editor = await createEditor("konsentrasibebas", "konsentrasi", 0);
+
+    const created = await json(await asUserJson(editor.cookie, "/articles", "POST", {
+      title: "Berita Konsentrasi Tanpa Jurusan",
+      content: "Tidak terikat jurusan mana pun.",
+      majorId: majorAId
+    }));
+    expect(created.data.majorId).toBeNull();
+    createdArticleIds.push(created.data.id);
+  });
+
+  test("admin can set and clear a major; unknown major ids become none", async () => {
+    const tagged = await adminArticle({
+      title: "Berita Ditandai Admin",
+      content: "Ditandai jurusan oleh admin.",
+      status: "published",
+      majorId: majorAId
+    });
+    expect(tagged.majorId).toBe(majorAId);
+
+    const cleared = await json(await adminRequest(`/articles/${tagged.id}`, jsonInit("PUT", {
+      title: "Berita Ditandai Admin",
+      content: "Ditandai jurusan oleh admin.",
+      status: "published",
+      majorId: ""
+    })));
+    expect(cleared.data.majorId).toBeNull();
+
+    const unknownOnUpdate = await json(await adminRequest(`/articles/${tagged.id}`, jsonInit("PUT", {
+      title: "Berita Ditandai Admin",
+      content: "Ditandai jurusan oleh admin.",
+      status: "published",
+      majorId: 999999
+    })));
+    expect(unknownOnUpdate.data.majorId).toBeNull();
+
+    const unknownOnCreate = await adminArticle({
+      title: "Berita Jurusan Tidak Dikenal",
+      content: "Id jurusan tidak ada.",
+      majorId: 999999
+    });
+    expect(unknownOnCreate.majorId).toBeNull();
+  });
+
+  test("other editors cannot set a major and their updates preserve it", async () => {
+    const humas = await createEditor("humasjurusan", "humas");
+
+    const created = await json(await asUserJson(humas.cookie, "/articles", "POST", {
+      title: "Berita Humas Jurusan",
+      content: "Editor humas tidak menetapkan jurusan.",
+      majorId: majorAId
+    }));
+    expect(created.data.majorId).toBeNull();
+    createdArticleIds.push(created.data.id);
+
+    const tagged = await adminArticle({
+      title: "Berita Terbit Bertanda Jurusan",
+      content: "Sudah ditandai admin.",
+      status: "published",
+      majorId: majorAId
+    });
+    const edited = await json(await asUserJson(humas.cookie, `/articles/${tagged.id}`, "PUT", {
+      title: "Berita Terbit Bertanda Jurusan",
+      content: "Disunting editor humas."
+    }));
+    expect(edited.data.majorId).toBe(majorAId);
+  });
+
+  test("public major news returns only published berita of that major, max 3 newest first", async () => {
+    await adminArticle({ title: "BJ A Lama", slug: "bj-a-lama", content: "Terlama.", status: "published", rubric: "berita", majorId: majorAId, publishedAt: "2026-11-30" });
+    await adminArticle({ title: "BJ A Kedua", slug: "bj-a-kedua", content: "Kedua terbaru.", status: "published", rubric: "berita", majorId: majorAId, publishedAt: "2026-12-01" });
+    await adminArticle({ title: "BJ A Tengah", slug: "bj-a-tengah", content: "Tengah.", status: "published", rubric: "berita", majorId: majorAId, publishedAt: "2026-12-02" });
+    await adminArticle({ title: "BJ A Baru", slug: "bj-a-baru", content: "Terbaru.", status: "published", rubric: "berita", majorId: majorAId, publishedAt: "2026-12-03" });
+    await adminArticle({ title: "BJ A Draf", slug: "bj-a-draf", content: "Masih draf.", status: "draft", rubric: "berita", majorId: majorAId, publishedAt: "2026-12-04" });
+    await adminArticle({ title: "BJ A Serambi", slug: "bj-a-serambi", content: "Tulisan serambi bertanda jurusan.", status: "published", rubric: "serambi", majorId: majorAId, publishedAt: "2026-12-05" });
+    await adminArticle({ title: "BJ B", slug: "bj-b", content: "Jurusan lain.", status: "published", rubric: "berita", majorId: majorBId, publishedAt: "2026-12-03" });
+    await adminArticle({ title: "BJ Tanpa Jurusan", slug: "bj-tanpa-jurusan", content: "Tanpa tanda jurusan.", status: "published", rubric: "berita", publishedAt: "2026-12-03" });
+
+    const newsA = await json(await request(`/public/majors/${majorAId}/news`));
+    expect(newsA.data.map((row: any) => row.slug)).toEqual(["bj-a-baru", "bj-a-tengah", "bj-a-kedua"]);
+    for (const row of newsA.data) expect(row.majorId).toBe(majorAId);
+
+    const newsB = await json(await request(`/public/majors/${majorBId}/news`));
+    expect(newsB.data.map((row: any) => row.slug)).toEqual(["bj-b"]);
+
+    const detail = await json(await request("/public/articles/bj-a-baru"));
+    expect(detail.data.majorId).toBe(majorAId);
+
+    const beritaList = await json(await request("/public/articles"));
+    const listed = beritaList.data.find((row: any) => row.slug === "bj-a-baru");
+    expect(listed.majorId).toBe(majorAId);
+  });
+});

@@ -9,7 +9,7 @@ const resources = {
   agendas: { title: "Agenda", path: "/api/agendas", fields: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"] },
   agendaRegistrations: { title: "Pendaftar Agenda", path: "/api/agenda-registrations", fields: ["agendaId", "schoolName", "participantName"] },
   announcements: { title: "Pengumuman", path: "/api/announcements", fields: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
-  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "publishedAt"] },
+  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "majorId", "publishedAt"] },
   comments: { title: "Komentar Berita", path: "/api/comments", fields: ["name", "body", "status", "articleId"] },
   studentInfos: { title: "Info Siswa", path: "/api/student-infos", fields: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
   studentServices: { title: "Layanan Siswa", path: "/api/student-services", fields: ["title", "description", "url", "icon", "sortOrder", "isActive"] },
@@ -425,6 +425,7 @@ async function api(path, options = {}) {
 
 function fieldLabel(field) {
   if (field === "rubric") return "Rubrik";
+  if (field === "majorId") return "Jurusan Terkait";
   if (field === "body") return "Isi Komentar";
   if (field === "articleId") return "ID Artikel";
   if (field === "agendaId") return "ID Agenda";
@@ -525,6 +526,23 @@ function formFields(config, item = {}) {
       }
       if (currentAdminUser?.role === "editor" && currentAdminUser?.editorGroup === "penulis") {
         return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Rubrik: Serambi Guru (otomatis untuk penulis)</p></div>`;
+      }
+      return "";
+    }
+    if (field === "majorId") {
+      // Jurusan Terkait hanya untuk artikel. Admin memilih dari daftar
+      // jurusan; ketua konsentrasi yang terikat jurusan otomatis ditandai
+      // jurusannya sendiri (ditegakkan server); editor lain tidak melihat
+      // kontrol ini. Pilihan jurusan dimuat async di openForm.
+      if (config.path !== "/api/articles") return "";
+      if (currentAdminUser?.role === "admin") {
+        const selectedMajor = Number(item[field] || 0);
+        return `<div class="field"><label>${fieldLabel(field)}</label><select name="${field}" data-article-major-select data-selected="${selectedMajor}">
+          <option value="" ${selectedMajor === 0 ? "selected" : ""}>Tidak ada</option>
+        </select><p class="hint">Berita bertanda jurusan tampil juga di blok Berita &amp; Kegiatan Jurusan pada halaman jurusan itu.</p></div>`;
+      }
+      if (currentAdminUser?.role === "editor" && currentAdminUser?.editorGroup === "konsentrasi" && Number(currentAdminUser?.majorId || 0) > 0) {
+        return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Jurusan Terkait: <span data-article-major-name>jurusan Anda</span> (otomatis)</p></div>`;
       }
       return "";
     }
@@ -1719,6 +1737,15 @@ async function profileAdminPage() {
 async function resourcePage(key) {
   const config = resources[key];
   rows = await api(config.path);
+  let articleMajorNames = {};
+  if (key === "articles") {
+    try {
+      const majorList = await api("/api/majors");
+      if (Array.isArray(majorList)) {
+        articleMajorNames = Object.fromEntries(majorList.map((major) => [Number(major.id), major.name]));
+      }
+    } catch { articleMajorNames = {}; }
+  }
   const filteredRows = key === "complaints"
     ? rows.filter((row) => complaintStatusFilter === "all" ? true : String(row.status || "") === complaintStatusFilter)
     : key === "articles"
@@ -1732,7 +1759,7 @@ async function resourcePage(key) {
     return `
           <tr data-resource-row data-search="${esc([row.name, row.position, row.subject, row.expertise, row.status, row.email, row.whatsapp, row.districtName, row.villageName].filter(Boolean).join(" ").toLowerCase())}">
             <td>${row.id}</td>
-            <td>${esc(title)}${key === "articles" && String(row.rubric || "") === "serambi" ? ' <span class="badge">Serambi</span>' : ""}</td>
+            <td>${esc(title)}${key === "articles" && String(row.rubric || "") === "serambi" ? ' <span class="badge">Serambi</span>' : ""}${key === "articles" && articleMajorNames[Number(row.majorId || 0)] ? ` <span class="badge">${esc(articleMajorNames[Number(row.majorId || 0)])}</span>` : ""}</td>
             ${key === "users" ? `<td>${esc(row.email || "-")}</td><td><span class="badge">${esc(userRoleLabel(row))}</span></td>` : `<td>${esc(info)}</td>`}
             ${key === "complaints" ? `<td>${esc(formatComplaintDate(row.createdAt))}</td>` : ""}
             <td>
@@ -2371,6 +2398,25 @@ function openForm(key, item = {}) {
   const form = document.querySelector("#resource-form");
   setupMarkdownEditors(form);
   wireKnownImageUploadFields(form, item);
+  if (key === "articles") {
+    const articleMajorSelect = form.querySelector("[data-article-major-select]");
+    const articleMajorName = form.querySelector("[data-article-major-name]");
+    if (articleMajorSelect || articleMajorName) {
+      api("/api/majors").then((list) => {
+        const majorList = Array.isArray(list) ? list : [];
+        if (articleMajorSelect) {
+          const selectedMajor = Number(articleMajorSelect.dataset.selected || 0);
+          articleMajorSelect.innerHTML = `<option value="" ${selectedMajor === 0 ? "selected" : ""}>Tidak ada</option>${majorList
+            .map((major) => `<option value="${major.id}" ${selectedMajor === Number(major.id) ? "selected" : ""}>${esc(major.name)}</option>`)
+            .join("")}`;
+        }
+        if (articleMajorName) {
+          const ownMajor = majorList.find((major) => Number(major.id) === Number(currentAdminUser?.majorId || 0));
+          if (ownMajor) articleMajorName.textContent = ownMajor.name;
+        }
+      }).catch(() => {});
+    }
+  }
   if (key === "users") {
     const roleSelect = form.querySelector('[name="role"]');
     const toggleEditorFields = () => {
