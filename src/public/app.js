@@ -49,12 +49,11 @@ const mobileMoreNav = [
   ["Profil", "/profil", "school"],
   ["Siswa", "/siswa", "book"],
   ["Guru & Tendik", "/guru-tendik", "users"],
-  ["Serambi Guru", "/serambi", "book"],
+  ["Serambi Guru", "/serambi", "pen"],
   ["Agenda", "/agenda", "calendar"],
   ["Unduhan", "/unduhan", "download"],
   ["Pengaduan", "/pengaduan", "report"],
-  ["Kontak", "/kontak", "phone"],
-  ["Login Admin", "/admin", "login"]
+  ["Kontak", "/kontak", "phone"]
 ];
 
 const navUpdateKeys = {
@@ -136,6 +135,7 @@ function navIcon(name) {
     download: `<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>`,
     globe: `<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/>`,
     book: `<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>`,
+    pen: `<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>`,
     link: `<path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10 5"/><path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.41a5 5 0 1 0 7.07 7.07L14 19"/>`,
     phone: `<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.63 2.6a2 2 0 0 1-.45 2.11L8 9.7a16 16 0 0 0 6.3 6.3l1.27-1.27a2 2 0 0 1 2.11-.45c.83.3 1.7.51 2.6.63A2 2 0 0 1 22 16.92Z"/>`,
     graduation: `<path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5"/><path d="M22 9v5"/>`
@@ -162,7 +162,7 @@ function isNavActive(url) {
 function bottomNavigation() {
   const authNav = state.session
     ? [["Keluar", "#logout", "logout"]]
-    : [["Login", googleLoginHref(), "login"]];
+    : [["Masuk", googleLoginHref(), "login"]];
   const moreItems = [...mobileMoreNav, ...authNav];
   const moreActive = mobileMoreNav.some(([, url]) => isNavActive(url));
   return `<div class="mobile-more-backdrop" data-more-close hidden></div>
@@ -174,7 +174,7 @@ function bottomNavigation() {
     </aside>
     <nav class="bottom-nav" aria-label="Navigasi mobile">
       ${mobilePrimaryNav.map(([label, url, icon]) => `<a class="bottom-nav-item ${isNavActive(url) ? "active" : ""}" href="${url}" aria-label="${label}">${navIcon(icon)}<span class="bottom-nav-label">${label}</span>${navUpdateKeys[url] ? `<i class="nav-new-dot" data-nav-badge="${navUpdateKeys[url]}" hidden title="Ada konten baru" role="img" aria-label="Ada konten baru"></i>` : ""}</a>`).join("")}
-      <button class="bottom-nav-item ${moreActive ? "active" : ""}" type="button" data-more-toggle aria-label="More" aria-expanded="false">${navIcon("more")}<span class="bottom-nav-label">More</span></button>
+      <button class="bottom-nav-item ${moreActive ? "active" : ""}" type="button" data-more-toggle aria-label="Lainnya" aria-expanded="false">${navIcon("more")}<span class="bottom-nav-label">Lainnya</span></button>
     </nav>`;
 }
 
@@ -262,6 +262,29 @@ function esc(value) {
 function dateId(value) {
   if (!value) return "-";
   return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(new Date(value));
+}
+
+function dateIdLong(value) {
+  if (!value) return "";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return new Intl.DateTimeFormat("id-ID", { dateStyle: "long" }).format(parsed);
+}
+
+function excerptFromContent(content, maxLength = 140) {
+  const text = String(content || "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^:::.*$/gm, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, " ")
+    .replace(/[#>*_`~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trim()}…`;
 }
 
 function notify(message, type = "success") {
@@ -518,9 +541,11 @@ function newsHomeSection(news = []) {
 }
 
 function announcementCard(item) {
+  const date = dateIdLong(item.publishedAt);
   return `<article class="card announcement-card">
     ${item.isPriority ? '<span class="badge">Prioritas</span>' : ""}
     <h3>${esc(item.title)}</h3>
+    ${date ? `<p class="announcement-card-date">${esc(date)}</p>` : ""}
     <div class="markdown-content announcement-summary">${renderMarkdownBlock(item.content)}</div>
     <button class="btn announcement-detail-button" type="button"
       data-announcement-detail
@@ -2930,7 +2955,7 @@ function newsCard(item, variant = "") {
     <div class="news-card-body">
       <span class="badge">${esc(dateId(item.date))}</span>
       <h3>${esc(item.title || "Berita Sekolah")}</h3>
-      <p>${esc(item.excerpt || "Informasi terbaru dari sekolah.")}</p>
+      <p>${esc(item.excerpt || excerptFromContent(item.content) || "Informasi terbaru dari sekolah.")}</p>
       <a class="btn ghost" href="${esc(href)}"${targetAttrs}>Baca Berita</a>
     </div>
   </article>`;
@@ -2941,6 +2966,7 @@ function localArticleCardItem(article) {
     title: article.title,
     date: article.publishedAt,
     excerpt: article.excerpt || "",
+    content: article.content || "",
     image: article.coverUrl || "",
     link: `/berita/${encodeURIComponent(article.slug || "")}`
   };
@@ -3193,7 +3219,7 @@ function serambiCard(article) {
       <span class="badge">${esc(dateId(article.publishedAt || article.createdAt))}</span>
       <h3>${esc(article.title || "Tulisan Serambi Guru")}</h3>
       <p class="news-card-byline">oleh ${esc(article.authorName || "-")}</p>
-      <p>${esc(article.excerpt || "Tulisan terbaru dari guru SMKN Pasirian.")}</p>
+      <p>${esc(article.excerpt || excerptFromContent(article.content) || "Tulisan terbaru dari guru SMKN Pasirian.")}</p>
       <a class="btn ghost" href="${esc(href)}">Baca Tulisan</a>
     </div>
   </article>`;
