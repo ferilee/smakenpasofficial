@@ -1,4 +1,4 @@
-const CACHE_NAME = "websmakenpas-v82";
+const CACHE_NAME = "websmakenpas-v83";
 const SHELL_ASSETS = [
   "/",
   "/assets/app.css?v=83",

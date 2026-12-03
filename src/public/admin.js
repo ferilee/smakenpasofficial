@@ -98,6 +98,8 @@ let complaintStatusFilter = "all";
 let articleRubricFilter = "all";
 let workshopSubmissionFilter = "pending";
 let teacherSearchQuery = "";
+let userSearchQuery = "";
+let userRoleFilter = "";
 let adminActionsBound = false;
 
 const editorFeatureLabels = {
@@ -467,18 +469,13 @@ function formatComplaintDate(value) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-function userLocationText(row) {
-  return [row.villageName, row.districtName].filter(Boolean).join(", ") || "-";
-}
-
-function userProfileInfo(row) {
-  return [
-    `Email: ${row.email || "-"}`,
-    `WA: ${row.whatsapp || "-"}`,
-    `Alamat: ${[row.address, userLocationText(row)].filter((part) => part && part !== "-").join(", ") || "-"}`,
-    `Profil: ${row.profileCompleted ? "Lengkap" : "Belum lengkap"}`,
-    `Login terakhir: ${formatAdminDate(row.lastLoginAt)}`
-  ].join(" | ");
+function userRoleLabel(row) {
+  if (row.role === "admin") return "Admin";
+  if (row.role === "editor") {
+    const groupLabel = editorGroupLabels[row.editorGroup];
+    return groupLabel ? `Editor · ${groupLabel}` : "Editor";
+  }
+  return "User Publik";
 }
 
 function isBooleanField(field) {
@@ -1729,16 +1726,14 @@ async function resourcePage(key) {
       : rows;
   const rowMarkup = (row) => {
     const title = key === "users"
-      ? `${row.name || row.username || "-"} (${row.role || "-"})`
+      ? row.name || row.username || "-"
       : row.name || row.title || row.participantName || row.username || row.subject || "-";
-    const info = key === "users"
-      ? userProfileInfo(row)
-      : String(row.description || row.content || row.body || row.schoolName || row.position || row.category || row.email || row.status || "").slice(0, 120);
+    const info = String(row.description || row.content || row.body || row.schoolName || row.position || row.category || row.email || row.status || "").slice(0, 120);
     return `
           <tr data-resource-row data-search="${esc([row.name, row.position, row.subject, row.expertise, row.status, row.email, row.whatsapp, row.districtName, row.villageName].filter(Boolean).join(" ").toLowerCase())}">
             <td>${row.id}</td>
             <td>${esc(title)}${key === "articles" && String(row.rubric || "") === "serambi" ? ' <span class="badge">Serambi</span>' : ""}</td>
-            <td>${esc(info)}</td>
+            ${key === "users" ? `<td>${esc(row.email || "-")}</td><td><span class="badge">${esc(userRoleLabel(row))}</span></td>` : `<td>${esc(info)}</td>`}
             ${key === "complaints" ? `<td>${esc(formatComplaintDate(row.createdAt))}</td>` : ""}
             <td>
               ${key === "complaints" ? `<button class="btn ghost" type="button" data-view="${row.id}">Pratinjau</button>` : ""}
@@ -1771,12 +1766,26 @@ async function resourcePage(key) {
         </label>
         <span id="teacher-search-count">${filteredRows.length} data</span>
       </div>` : ""}
+    ${key === "users" ? `
+      <div class="admin-search-panel">
+        <label class="admin-search" for="user-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="user-search" type="search" value="${esc(userSearchQuery)}" placeholder="Cari nama atau email…" autocomplete="off">
+        </label>
+        <select id="user-role-filter" class="admin-filter" aria-label="Saring berdasarkan peran">
+          <option value="" ${userRoleFilter === "" ? "selected" : ""}>Semua Peran</option>
+          <option value="admin" ${userRoleFilter === "admin" ? "selected" : ""}>Admin</option>
+          <option value="editor" ${userRoleFilter === "editor" ? "selected" : ""}>Editor</option>
+          <option value="user" ${userRoleFilter === "user" ? "selected" : ""}>User Publik</option>
+        </select>
+        <span id="user-search-count"></span>
+      </div>` : ""}
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>Judul/Nama</th><th>Info</th>${key === "complaints" ? "<th>Tanggal</th>" : ""}<th>Aksi</th></tr></thead>
-        <tbody>${filteredRows.map(rowMarkup).join("")}${filteredRows.length
+        <thead><tr><th>ID</th>${key === "users" ? "<th>Nama</th><th>Email</th><th>Peran</th>" : `<th>Judul/Nama</th><th>Info</th>${key === "complaints" ? "<th>Tanggal</th>" : ""}`}<th>Aksi</th></tr></thead>
+        <tbody${key === "users" ? ' id="user-table-body"' : ""}>${filteredRows.map(rowMarkup).join("")}${filteredRows.length
             ? key === "teachers" ? '<tr data-search-empty hidden><td colspan="4" class="empty">Data Guru & Tendik tidak ditemukan.</td></tr>' : ""
-            : `<tr><td colspan="${key === "complaints" ? 5 : 4}" class="empty">Belum ada data.</td></tr>`}</tbody>
+            : `<tr><td colspan="${key === "complaints" || key === "users" ? 5 : 4}" class="empty">Belum ada data.</td></tr>`}</tbody>
       </table>
     </div>`;
   if (key === "teachers") {
@@ -1810,6 +1819,32 @@ async function resourcePage(key) {
       articleRubricFilter = String(event.target.value || "all");
       resourcePage("articles");
     });
+  }
+  if (key === "users") {
+    const searchInput = document.querySelector("#user-search");
+    const roleSelect = document.querySelector("#user-role-filter");
+    const searchCount = document.querySelector("#user-search-count");
+    const tableBody = document.querySelector("#user-table-body");
+    const applyUserFilter = () => {
+      userSearchQuery = String(searchInput?.value || "").trim().toLowerCase();
+      userRoleFilter = String(roleSelect?.value || "");
+      const visibleRows = rows.filter((row) => {
+        const matchesSearch = !userSearchQuery
+          || String(row.name || row.username || "").toLowerCase().includes(userSearchQuery)
+          || String(row.email || "").toLowerCase().includes(userSearchQuery);
+        const matchesRole = !userRoleFilter || String(row.role || "") === userRoleFilter;
+        return matchesSearch && matchesRole;
+      });
+      if (tableBody) {
+        tableBody.innerHTML = visibleRows.length
+          ? visibleRows.map(rowMarkup).join("")
+          : `<tr><td colspan="5" class="empty">${rows.length ? "Tidak ada pengguna yang cocok dengan pencarian." : "Belum ada data."}</td></tr>`;
+      }
+      if (searchCount) searchCount.textContent = `Menampilkan ${visibleRows.length} dari ${rows.length} pengguna`;
+    };
+    searchInput?.addEventListener("input", applyUserFilter);
+    roleSelect?.addEventListener("change", applyUserFilter);
+    applyUserFilter();
   }
   await updateMenuBadges();
 }
