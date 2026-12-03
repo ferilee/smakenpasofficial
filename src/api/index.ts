@@ -644,6 +644,16 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
   app.delete(`${path}/:id`, guard, async (c) => {
     const scoped = await scopedMajorId(c);
     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat menghapus jurusan.", 403), 403);
+    if (resource === "articles") {
+      const user = await currentUser(c);
+      if (user?.role === "editor") {
+        const article = await db.select({ authorName: articles.authorName }).from(articles).where(eq(articles.id, Number(c.req.param("id")))).get();
+        if (!article) return c.json(fail("Data tidak ditemukan.", 404), 404);
+        if (!String(article.authorName || "").trim() || article.authorName !== user.name) {
+          return c.json(fail("Editor hanya dapat menghapus berita yang ditulis sendiri", 403), 403);
+        }
+      }
+    }
     const deleted = ((await db.delete(table).where(eq((table as any).id, Number(c.req.param("id")))).returning({ id: (table as any).id })) as unknown as Array<{ id: number }>)[0];
     if (!deleted) return c.json(fail("Data tidak ditemukan.", 404), 404);
     return c.json(ok({ deleted: true, id: deleted.id }));

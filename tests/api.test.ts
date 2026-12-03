@@ -1884,3 +1884,140 @@ describe("berita jurusan (penanda jurusan artikel)", () => {
     expect(listed.majorId).toBe(majorAId);
   });
 });
+
+describe("hapus berita milik sendiri (kepemilikan artikel)", () => {
+  const createdUserIds: number[] = [];
+  const createdArticleIds: number[] = [];
+  let owner: { id: number; cookie: string; name: string };
+  let other: { id: number; cookie: string; name: string };
+
+  async function createEditor(username: string, name: string) {
+    const created = await json(await adminRequest("/users", jsonInit("POST", {
+      name,
+      username,
+      email: `${username}@test.local`,
+      password: "secret123",
+      role: "editor",
+      editorGroup: "humas",
+      majorId: 0
+    })));
+    createdUserIds.push(created.data.id);
+    return { id: created.data.id, cookie: `session=${testToken(created.data.id)}`, name };
+  }
+
+  function asUser(cookie: string, path: string, init: RequestInit = {}) {
+    return request(path, {
+      ...init,
+      headers: { Cookie: cookie, ...(init.headers || {}) }
+    });
+  }
+
+  function asUserJson(cookie: string, path: string, method: string, body: Record<string, unknown>) {
+    return asUser(cookie, path, {
+      ...jsonInit(method, body),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+  }
+
+  async function editorArticle(cookie: string, title: string) {
+    const res = await asUserJson(cookie, "/articles", "POST", { title, content: "Isi berita untuk uji hapus." });
+    const created = await json(res);
+    expect(res.status).toBe(201);
+    createdArticleIds.push(created.data.id);
+    return created.data;
+  }
+
+  async function adminArticle(title: string) {
+    const created = await json(await adminRequest("/articles", jsonInit("POST", {
+      title,
+      content: "Isi berita untuk uji hapus.",
+      status: "published"
+    })));
+    createdArticleIds.push(created.data.id);
+    return created.data;
+  }
+
+  beforeAll(async () => {
+    await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { humas: ["articles"] }
+    }));
+    owner = await createEditor("pemilikhapus", "Editor Pemilik Hapus");
+    other = await createEditor("editorlainhapus", "Editor Lain Hapus");
+  });
+
+  afterAll(async () => {
+    for (const id of createdArticleIds) await adminRequest(`/articles/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("editor deletes their own article", async () => {
+    const article = await editorArticle(owner.cookie, "Berita Milik Sendiri Untuk Dihapus");
+    expect(article.authorName).toBe(owner.name);
+
+    const res = await asUser(owner.cookie, `/articles/${article.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.data.deleted).toBe(true);
+
+    const after = await adminRequest(`/articles/${article.id}`);
+    expect(after.status).toBe(404);
+  });
+
+  test("editor cannot delete another editor's article", async () => {
+    const article = await editorArticle(other.cookie, "Berita Editor Lain Tidak Boleh Dihapus");
+    expect(article.authorName).toBe(other.name);
+
+    const res = await asUser(owner.cookie, `/articles/${article.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor hanya dapat menghapus berita yang ditulis sendiri");
+
+    const after = await adminRequest(`/articles/${article.id}`);
+    expect(after.status).toBe(200);
+  });
+
+  test("editor cannot delete an admin-authored article", async () => {
+    const article = await adminArticle("Berita Admin Tidak Boleh Dihapus Editor");
+    expect(article.authorName).toBeTruthy();
+    expect(article.authorName).not.toBe(owner.name);
+
+    const res = await asUser(owner.cookie, `/articles/${article.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor hanya dapat menghapus berita yang ditulis sendiri");
+
+    const after = await adminRequest(`/articles/${article.id}`);
+    expect(after.status).toBe(200);
+  });
+
+  test("editor cannot delete an article with no recorded author", async () => {
+    const article = await adminArticle("Berita Tanpa Penulis Tidak Boleh Dihapus Editor");
+    // Kolom author_name NOT NULL DEFAULT '' di skema saat ini, jadi keadaan
+    // "tanpa penulis" terwakili oleh string kosong; penjaga server menolak
+    // null maupun kosong dengan aturan yang sama.
+    const { sqlite } = await import("../src/db/client");
+    sqlite.run("UPDATE articles SET author_name = '' WHERE id = ?", [article.id]);
+
+    const res = await asUser(owner.cookie, `/articles/${article.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor hanya dapat menghapus berita yang ditulis sendiri");
+
+    const after = await adminRequest(`/articles/${article.id}`);
+    expect(after.status).toBe(200);
+  });
+
+  test("admin deletes an editor's article", async () => {
+    const article = await editorArticle(owner.cookie, "Berita Editor Dihapus Admin");
+
+    const res = await adminRequest(`/articles/${article.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.data.deleted).toBe(true);
+
+    const after = await adminRequest(`/articles/${article.id}`);
+    expect(after.status).toBe(404);
+  });
+});

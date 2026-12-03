@@ -1752,6 +1752,7 @@ async function resourcePage(key) {
       ? rows.filter((row) => articleRubricFilter === "all" ? true : String(row.rubric || "berita") === articleRubricFilter)
       : rows;
   const rowMarkup = (row) => {
+    const canDelete = key !== "articles" || currentAdminUser?.role !== "editor" || row.authorName === currentAdminUser?.name;
     const title = key === "users"
       ? row.name || row.username || "-"
       : row.name || row.title || row.participantName || row.username || row.subject || "-";
@@ -1770,7 +1771,7 @@ async function resourcePage(key) {
               ${key === "users" ? `<button class="btn ghost" type="button" data-view="${row.id}">Detail</button>` : ""}
               ${key === "agendas" && row.workshopEnabled ? `<button class="btn ghost" type="button" data-workshop="${row.id}">Workshop</button>` : ""}
               <button class="btn ghost" type="button" data-edit="${row.id}">Edit</button>
-              <button class="btn danger" type="button" data-delete="${row.id}">Hapus</button>
+              ${canDelete ? `<button class="btn danger" type="button" data-delete="${row.id}">Hapus</button>` : ""}
             </td>
           </tr>`;
   };
