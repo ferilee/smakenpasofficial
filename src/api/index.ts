@@ -84,6 +84,22 @@ const editorGroups = [
 
 const editorGroupKeys: string[] = editorGroups.map((group) => group.key);
 
+// Kelompok Guru Penulis (Serambi Guru) hanya boleh memakai akun belajar.id
+// guru resmi: domain email harus persis salah satu domain ini (tanpa
+// pencocokan subdomain). Kelompok editor lain dan admin tidak dibatasi.
+const penulisEmailDomains = ["guru.smk.belajar.id", "guru.sma.belajar.id"];
+const penulisDomainMessage = "Akun Guru Penulis harus memakai email @guru.smk.belajar.id atau @guru.sma.belajar.id";
+
+function emailDomain(value: unknown) {
+  const email = String(value || "").trim().toLowerCase();
+  const at = email.lastIndexOf("@");
+  return at >= 0 ? email.slice(at + 1) : "";
+}
+
+function isPenulisEmailAllowed(value: unknown) {
+  return penulisEmailDomains.includes(emailDomain(value));
+}
+
 // Resource yang punya status publikasi: editor hanya boleh menyimpan sebagai draft.
 const editorDraftOnlyResources = new Set([
   "articles", "announcements", "studentInfos", "studentAnnouncements", "agendas", "studentAgendas"
@@ -516,6 +532,16 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
     return majorId > 0 ? majorId : null;
   }
 
+  // Jaga-jaga data lama/rusak: editor Guru Penulis yang emailnya di luar
+  // domain belajar.id tidak boleh menulis artikel, walau lolos kelola user.
+  async function penulisDomainBlocked(c: any): Promise<boolean> {
+    if (resource !== "articles") return false;
+    const user = await currentUser(c);
+    if (!user || user.role !== "editor") return false;
+    if (normalizeEditorGroup((user as any).editorGroup) !== "penulis") return false;
+    return !isPenulisEmailAllowed((user as any).email);
+  }
+
   // Aturan tulis yang ditegakkan server: editor hanya menyimpan draft pada
   // resource berstatus, dan artikel mencatat penulis/pengubah terakhir.
   async function applyEditorWriteRules(c: any, data: Record<string, unknown>, isCreate: boolean) {
@@ -562,6 +588,7 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
   app.post(path, guard, async (c) => {
     const scoped = await scopedMajorId(c);
     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat membuat jurusan baru.", 403), 403);
+    if (await penulisDomainBlocked(c)) return c.json(fail(penulisDomainMessage, 403), 403);
     const body = await c.req.json<Record<string, unknown>>();
     const data = normalizeBody(resource, body);
     await applyEditorWriteRules(c, data, true);
@@ -574,6 +601,7 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
     if (scoped && Number(c.req.param("id")) !== scoped) {
       return c.json(fail("Akses editor tidak diizinkan untuk jurusan ini.", 403), 403);
     }
+    if (await penulisDomainBlocked(c)) return c.json(fail(penulisDomainMessage, 403), 403);
     const body = await c.req.json<Record<string, unknown>>();
     const data = normalizeBody(resource, body);
     await applyEditorWriteRules(c, data, false);
@@ -775,13 +803,18 @@ export function apiRoutes() {
     const body = await c.req.json<Record<string, unknown>>();
     const password = String(body.password || "");
     if (!password) return c.json(fail("Password wajib diisi."), 400);
+    const role = normalizeRole(body.role);
+    const editorGroup = normalizeEditorGroup(body.editorGroup);
+    if (role === "editor" && editorGroup === "penulis" && !isPenulisEmailAllowed(body.email)) {
+      return c.json(fail(penulisDomainMessage, 400), 400);
+    }
     const [row] = await db.insert(users).values({
       name: String(body.name || ""),
       username: String(body.username || ""),
       email: String(body.email || ""),
       password: await hashPassword(password),
-      role: normalizeRole(body.role),
-      editorGroup: normalizeEditorGroup(body.editorGroup),
+      role,
+      editorGroup,
       majorId: normalizeMajorId(body.majorId)
     }).returning({
       id: users.id,
@@ -811,6 +844,17 @@ export function apiRoutes() {
     if ("editorGroup" in data) data.editorGroup = normalizeEditorGroup(data.editorGroup);
     if ("majorId" in data) data.majorId = normalizeMajorId(data.majorId);
     if (body.password) data.password = await hashPassword(String(body.password));
+    // Validasi domain penulis dinilai dari keadaan akhir user sesudah
+    // perubahan ini: promosi ke penulis dan ganti email penulis sama-sama
+    // tertahan; memindahkan user keluar dari penulis selalu boleh.
+    const existing = await db.select().from(users).where(eq(users.id, Number(c.req.param("id")))).get();
+    if (!existing) return c.json(fail("User tidak ditemukan.", 404), 404);
+    const resultRole = "role" in data ? String(data.role) : String((existing as any).role || "");
+    const resultGroup = "editorGroup" in data ? String(data.editorGroup) : normalizeEditorGroup((existing as any).editorGroup);
+    const resultEmail = "email" in data ? data.email : (existing as any).email;
+    if (resultRole === "editor" && resultGroup === "penulis" && !isPenulisEmailAllowed(resultEmail)) {
+      return c.json(fail(penulisDomainMessage, 400), 400);
+    }
     const [row] = await db.update(users).set(data as never).where(eq(users.id, Number(c.req.param("id")))).returning({
       id: users.id,
       name: users.name,

@@ -1359,7 +1359,8 @@ describe("serambi guru rubric", () => {
     const created = await json(await adminRequest("/users", jsonInit("POST", {
       name: `Editor ${username}`,
       username,
-      email: `${username}@test.local`,
+      // Guru Penulis wajib domain belajar.id (aturan batas domain penulis).
+      email: editorGroup === "penulis" ? `${username}@guru.smk.belajar.id` : `${username}@test.local`,
       password: "secret123",
       role: "editor",
       editorGroup,
@@ -1525,5 +1526,175 @@ describe("serambi guru rubric", () => {
     const detail = await json(await request("/public/articles/serambi-terbit-publik"));
     expect(detail.data.slug).toBe("serambi-terbit-publik");
     expect(detail.data.rubric).toBe("serambi");
+  });
+});
+
+describe("penulis email domain restriction", () => {
+  const createdUserIds: number[] = [];
+  const createdArticleIds: number[] = [];
+
+  async function createUserOk(body: Record<string, unknown>) {
+    const res = await adminRequest("/users", jsonInit("POST", body));
+    const created = await json(res);
+    expect(res.status).toBe(201);
+    createdUserIds.push(created.data.id);
+    return created.data;
+  }
+
+  function asUserJson(cookie: string, path: string, method: string, body: Record<string, unknown>) {
+    return request(path, {
+      ...jsonInit(method, body),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+  }
+
+  beforeAll(async () => {
+    await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { penulis: ["articles"] }
+    }));
+  });
+
+  afterAll(async () => {
+    for (const id of createdArticleIds) await adminRequest(`/articles/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("creating a penulis with a non-belajar email is rejected", async () => {
+    const res = await adminRequest("/users", jsonInit("POST", {
+      name: "Penulis Gmail",
+      username: "penulisgmail",
+      email: "penulisgmail@gmail.com",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    }));
+    const body = await json(res);
+    expect(res.status).toBe(400);
+    expect(body.ok).toBe(false);
+    expect(body.error.message).toBe("Akun Guru Penulis harus memakai email @guru.smk.belajar.id atau @guru.sma.belajar.id");
+  });
+
+  test("creating a penulis with belajar.id domains succeeds, case-insensitively", async () => {
+    await createUserOk({
+      name: "Penulis SMK",
+      username: "penulissmk",
+      email: "penulissmk@guru.smk.belajar.id",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    });
+    await createUserOk({
+      name: "Penulis SMA",
+      username: "penulissma",
+      email: "penulissma@guru.sma.belajar.id",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    });
+    await createUserOk({
+      name: "Penulis Kapital",
+      username: "penuliskapital",
+      email: "PenulisKapital@GURU.SMK.BELAJAR.ID",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    });
+  });
+
+  test("promoting to penulis validates the resulting email; other groups stay unrestricted", async () => {
+    const humas = await createUserOk({
+      name: "Humas Gmail",
+      username: "humasgmail",
+      email: "humasgmail@gmail.com",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "humas",
+      majorId: 0
+    });
+
+    const promote = await adminRequest(`/users/${humas.id}`, jsonInit("PUT", { editorGroup: "penulis" }));
+    const promoteBody = await json(promote);
+    expect(promote.status).toBe(400);
+    expect(promoteBody.error.message).toContain("@guru.sma.belajar.id");
+
+    const fixed = await json(await adminRequest(`/users/${humas.id}`, jsonInit("PUT", {
+      editorGroup: "penulis",
+      email: "humasgmail@guru.sma.belajar.id"
+    })));
+    expect(fixed.data.editorGroup).toBe("penulis");
+    expect(fixed.data.email).toBe("humasgmail@guru.sma.belajar.id");
+  });
+
+  test("changing a penulis email to a non-belajar domain is rejected, leaving penulis is allowed", async () => {
+    const penulis = await createUserOk({
+      name: "Penulis Pindah",
+      username: "penulispindah",
+      email: "penulispindah@guru.smk.belajar.id",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    });
+
+    const changeEmail = await adminRequest(`/users/${penulis.id}`, jsonInit("PUT", { email: "penulispindah@gmail.com" }));
+    expect(changeEmail.status).toBe(400);
+
+    const moved = await json(await adminRequest(`/users/${penulis.id}`, jsonInit("PUT", {
+      email: "penulispindah@gmail.com",
+      editorGroup: "humas"
+    })));
+    expect(moved.data.editorGroup).toBe("humas");
+    expect(moved.data.email).toBe("penulispindah@gmail.com");
+  });
+
+  test("article writes are blocked for a penulis with a disallowed domain seeded in the database", async () => {
+    const { sqlite } = await import("../src/db/client");
+    const info = sqlite.prepare(
+      "INSERT INTO users (name, username, email, password, role, editor_group, major_id) VALUES (?, ?, ?, ?, 'editor', 'penulis', 0)"
+    ).run("Penulis Liar", "penulisliar", "penulisliar@gmail.com", "seeded");
+    const liarId = Number(info.lastInsertRowid);
+    createdUserIds.push(liarId);
+    const liarCookie = `session=${testToken(liarId)}`;
+
+    const blockedCreate = await asUserJson(liarCookie, "/articles", "POST", {
+      title: "Tulisan Domain Liar",
+      content: "Tidak boleh menulis dari domain liar."
+    });
+    expect(blockedCreate.status).toBe(403);
+    const blockedBody = await json(blockedCreate);
+    expect(blockedBody.error.message).toContain("@guru.smk.belajar.id");
+
+    const penulis = await createUserOk({
+      name: "Penulis Sah",
+      username: "penulissah",
+      email: "penulissah@guru.smk.belajar.id",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "penulis",
+      majorId: 0
+    });
+    const okRes = await asUserJson(`session=${testToken(penulis.id)}`, "/articles", "POST", {
+      title: "Tulisan Penulis Sah",
+      content: "Domain belajar.id boleh menulis.",
+      status: "published",
+      rubric: "berita"
+    });
+    const created = await json(okRes);
+    expect(okRes.status).toBe(201);
+    expect(created.data.rubric).toBe("serambi");
+    expect(created.data.status).toBe("draft");
+    createdArticleIds.push(created.data.id);
+
+    const blockedEdit = await asUserJson(liarCookie, `/articles/${created.data.id}`, "PUT", {
+      title: "Tulisan Penulis Sah",
+      content: "Disunting domain liar."
+    });
+    expect(blockedEdit.status).toBe(403);
   });
 });

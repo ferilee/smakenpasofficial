@@ -596,7 +596,8 @@ function formFields(config, item = {}) {
       <div class="field" data-editor-group-field${editorHidden}><label>Kelompok Editor</label><select name="editorGroup">
         <option value="" ${groupSelected === "" ? "selected" : ""}>Tanpa kelompok (izin umum)</option>
         ${editorGroups.map((group) => `<option value="${group.key}" ${groupSelected === group.key ? "selected" : ""}>${group.label}</option>`).join("")}
-      </select><p class="hint">Izin fitur editor mengikuti kelompoknya. Tanpa kelompok, editor memakai izin umum di menu Akses Editor.</p></div>
+      </select><p class="hint">Izin fitur editor mengikuti kelompoknya. Tanpa kelompok, editor memakai izin umum di menu Akses Editor.</p>
+      <p class="hint" data-penulis-domain-hint${groupSelected === "penulis" ? "" : " hidden"}>Khusus Guru Penulis: email wajib @guru.smk.belajar.id atau @guru.sma.belajar.id.</p></div>
       <div class="field" data-editor-major-field${editorHidden}><label>Konsentrasi Keahlian</label><select name="majorId" data-major-select data-selected="${majorSelected}">
         <option value="0" ${majorSelected === 0 ? "selected" : ""}>Tidak dibatasi</option>
       </select><p class="hint">Khusus Ketua Konsentrasi Keahlian: editor hanya dapat melihat dan menyunting jurusan ini.</p></div>`;
@@ -2343,6 +2344,11 @@ function openForm(key, item = {}) {
     };
     roleSelect?.addEventListener("change", toggleEditorFields);
     toggleEditorFields();
+    const groupSelect = form.querySelector('[name="editorGroup"]');
+    const penulisHint = form.querySelector("[data-penulis-domain-hint]");
+    const togglePenulisHint = () => { if (penulisHint) penulisHint.hidden = groupSelect?.value !== "penulis"; };
+    groupSelect?.addEventListener("change", togglePenulisHint);
+    togglePenulisHint();
     const majorSelect = form.querySelector("[data-major-select]");
     if (majorSelect) {
       api("/api/majors").then((list) => {
@@ -2363,7 +2369,12 @@ function openForm(key, item = {}) {
       payload.editorGroup = String(form.querySelector('[name="editorGroup"]')?.value || "");
       payload.majorId = Number(form.querySelector('[name="majorId"]')?.value || 0);
     }
-    await api(path, { method, body: JSON.stringify(payload) });
+    try {
+      await api(path, { method, body: JSON.stringify(payload) });
+    } catch (error) {
+      notify(error.message || "Data gagal disimpan.", "error");
+      return;
+    }
     modal.classList.remove("open");
     await resourcePage(key);
     await updateMenuBadges();
