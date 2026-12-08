@@ -1058,7 +1058,7 @@ async function agendaPage() {
   ]);
   return layout(`
     <main>
-      ${pageHero("Agenda Sekolah", "Kalender kegiatan resmi yang dikelola melalui dashboard admin sekolah.")}
+      ${pageHero("Agenda Sekolah", "Kalender kegiatan resmi sekolah.")}
       ${agendaListSection(agendas || [])}
     </main>`, home);
 }
@@ -1306,6 +1306,13 @@ function testimonialsSection(testimonials = []) {
   </section>`;
 }
 
+function teacherStatusLabel(status) {
+  const value = String(status || "").trim().toLowerCase();
+  if (value === "active") return "Aktif";
+  if (value === "inactive") return "Tidak Aktif";
+  return status || "";
+}
+
 function teacherCard(item) {
   const image = validImageUrl(item.photoUrl) || makeMajorIllustration(item.name, Number(item.id || 0));
   const detailUrl = `/guru-tendik/${encodeURIComponent(item.id || "")}`;
@@ -1344,7 +1351,7 @@ function teacherSpotlight(item, title, note = "") {
       ${note ? `<p class="teacher-note">${esc(note)}</p>` : ""}
       <div class="teacher-detail-grid">
         ${item.subject ? `<div><strong>Mapel</strong><span>${esc(item.subject)}</span></div>` : ""}
-        ${item.status ? `<div><strong>Status</strong><span>${esc(item.status)}</span></div>` : ""}
+        ${item.status ? `<div><strong>Status</strong><span>${esc(teacherStatusLabel(item.status))}</span></div>` : ""}
       </div>
       <a class="major-btn" href="${detailUrl}">LIHAT DETAIL GURU &#8594;</a>
     </div>
@@ -1365,7 +1372,7 @@ function teacherPrincipalSpotlight(item) {
       <p class="teacher-note">${esc(item.expertise || "Sosok utama pemimpin sekolah.")}</p>
       <div class="teacher-detail-grid">
         ${item.subject ? `<div><strong>Mapel</strong><span>${esc(item.subject)}</span></div>` : ""}
-        ${item.status ? `<div><strong>Status</strong><span>${esc(item.status)}</span></div>` : ""}
+        ${item.status ? `<div><strong>Status</strong><span>${esc(teacherStatusLabel(item.status))}</span></div>` : ""}
       </div>
       <a class="major-btn" href="${detailUrl}">LIHAT DETAIL GURU &#8594;</a>
     </div>
@@ -1591,10 +1598,10 @@ async function homePage() {
             </article>
             <article>
               <h3>Statistik Data Sekolah</h3>
-              <div class="hero-stats">
+              <div class="hero-stats ${upcomingAgendas ? "" : "hero-stats-two"}">
                 <div><strong>${data.teachers?.length ?? 0}</strong><span>Guru & Staf</span></div>
                 <div><strong>${totalMajors}</strong><span>Konsentrasi Keahlian</span></div>
-                <div><strong>${upcomingAgendas}</strong><span>Agenda Mendatang</span></div>
+                ${upcomingAgendas ? `<div><strong>${upcomingAgendas}</strong><span>Agenda Mendatang</span></div>` : ""}
               </div>
             </article>
           </section>
@@ -1616,13 +1623,13 @@ async function homePage() {
       </section>
       ${majorsHomeSection(data.majors || [])}
       ${quickAccessSection(data.settings || {})}
-      ${agendaCalendarSection(data.agendas || [])}
-      <section class="soft">
+      ${upcomingAgendas ? agendaCalendarSection(data.agendas || []) : ""}
+      ${(data.announcements || []).length ? `<section class="soft">
         <div class="container">
           ${sectionHead("Pengumuman Penting", "Informasi administratif yang perlu segera diketahui.")}
           <div class="grid two">${(data.announcements || []).map(announcementCard).join("")}</div>
         </div>
-      </section>
+      </section>` : ""}
       ${announcementModal(data.announcements || [])}
       ${newsHomeSection(latestNews)}
       ${galleryHomeSection(data.galleries || [])}
@@ -2614,7 +2621,7 @@ function identityReferenceSection(identity = {}) {
     </article>`;
   return `<section class="soft identity-reference-section">
     <div class="container">
-      ${sectionHead("Identitas Kepala Sekolah dan Komite", "Data identitas kepala sekolah dan komite sekolah yang dikelola dari menu Profil Sekolah di admin.")}
+      ${sectionHead("Identitas Kepala Sekolah dan Komite", "Identitas resmi kepala sekolah dan komite sekolah.")}
       <div class="identity-reference-grid">
         ${card("Identitas Kepala Sekolah", `
           <div class="identity-reference-list">
@@ -2682,7 +2689,7 @@ async function profilePage() {
   const data = await loadProfile();
   const missionItems = splitLines(data.profile.mission);
   const identityRows = [
-    ["Nama Sekolah", "SMK Negeri Pasirian."],
+    ["Nama Sekolah", String(data.settings?.schoolName || "SMK Negeri Pasirian").replace(/\.+$/, "")],
     ["NSS", data.profile.identity?.NSS || "32 1 05 21 05 009"],
     ["NPSN", data.profile.identity?.NPSN || "20521455"],
     ["Status Akreditasi", data.profile.identity?.["Status Akreditasi"] || data.profile.accreditation || "Negeri"],
@@ -2743,7 +2750,11 @@ async function collectionPage(apiPath, title, subtitle, renderer) {
 async function galleryPage() {
   const data = await loadHome();
   const rows = await api("/api/galleries");
-  return layout(`<main>${pageHero("Galeri", "Album dokumentasi kegiatan, fasilitas, jurusan, dan ekstrakurikuler.")}<section><div class="container"><div class="grid">${rows.map(galleryCard).join("") || '<p class="empty">Belum ada data.</p>'}</div></div></section></main>`, data);
+  const categories = [...new Set((rows || []).map((item) => String(item.category || "").trim()).filter(Boolean))];
+  const subtitle = categories.length > 1
+    ? "Album dokumentasi kegiatan, fasilitas, jurusan, dan ekstrakurikuler."
+    : "Album dokumentasi kegiatan sekolah.";
+  return layout(`<main>${pageHero("Galeri", subtitle)}<section><div class="container"><div class="grid">${rows.map(galleryCard).join("") || '<p class="empty">Belum ada data.</p>'}</div></div></section></main>`, data);
 }
 
 function studentServiceCard(item) {
@@ -2774,7 +2785,7 @@ async function siswaPage() {
   const announcements = Array.isArray(studentAnnouncements) ? studentAnnouncements.slice(0, 4) : [];
   const infos = Array.isArray(studentInfos) ? studentInfos.slice(0, 6) : [];
   const services = Array.isArray(studentServices) ? studentServices : [];
-  const studentDownloads = (downloads || []).slice(0, 5);
+  const studentDownloads = (downloads || []).filter((item) => String(item.fileUrl || "").trim()).slice(0, 5);
   return layout(`<main>
     ${pageHero("Portal Siswa", "Pusat layanan, informasi akademik, agenda, dokumen, dan kanal bantuan untuk siswa.")}
     <section class="student-section">
@@ -2813,6 +2824,7 @@ async function siswaPage() {
                   <article class="student-info-card">
                     ${item.isPriority ? '<span class="badge">Prioritas</span>' : '<span class="badge">Pengumuman Siswa</span>'}
                     <h3>${esc(item.title)}</h3>
+                    ${item.publishedAt ? `<p class="student-card-date">${esc(dateId(item.publishedAt))}</p>` : ""}
                     <div class="markdown-content">${renderMarkdownBlock(item.content || "-")}</div>
                     ${item.attachmentUrl ? `<a class="btn ghost" href="${esc(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer">Buka Lampiran</a>` : ""}
                   </article>
@@ -2874,7 +2886,7 @@ async function siswaPengumumanPage() {
   const rows = await api("/api/public/student-announcements");
   const items = Array.isArray(rows) ? rows : [];
   return layout(`<main>
-    ${pageHero("Pengumuman Siswa", "Informasi khusus untuk siswa yang dikelola langsung melalui dashboard admin.")}
+    ${pageHero("Pengumuman Siswa", "Informasi dan pengumuman resmi untuk siswa.")}
     <section class="student-section">
       <div class="container">
         <div class="agenda-group">
@@ -2912,7 +2924,7 @@ async function siswaAgendaPage() {
     return end ? `${start} - ${end}` : start;
   };
   return layout(`<main>
-    ${pageHero("Agenda Siswa", "Agenda kegiatan yang dapat diikuti siswa dan dikelola khusus melalui dashboard admin.")}
+    ${pageHero("Agenda Siswa", "Agenda kegiatan yang dapat diikuti siswa.")}
     <section class="student-section">
       <div class="container">
         <div class="agenda-group">
@@ -2953,7 +2965,7 @@ function newsCard(item, variant = "") {
       <img src="${esc(image)}" alt="${esc(item.title || "Berita Sekolah")}">
     </a>
     <div class="news-card-body">
-      <span class="badge">${esc(dateId(item.date))}</span>
+      <span class="badge">${esc(dateId(item.date))}</span>${item.category ? ` <span class="badge">${esc(item.category)}</span>` : ""}
       <h3>${esc(item.title || "Berita Sekolah")}</h3>
       <p>${esc(item.excerpt || excerptFromContent(item.content) || "Informasi terbaru dari sekolah.")}</p>
       <a class="btn ghost" href="${esc(href)}"${targetAttrs}>Baca Berita</a>
@@ -2963,6 +2975,7 @@ function newsCard(item, variant = "") {
 
 function localArticleCardItem(article) {
   return {
+    category: article.category || "",
     title: article.title,
     date: article.publishedAt,
     excerpt: article.excerpt || "",
@@ -2998,7 +3011,7 @@ async function articlePage(slug) {
   const isSerambi = String(article.rubric || "") === "serambi";
   const hero = isSerambi
     ? `<section class="page-hero"><div class="container"><span class="badge serambi-badge">Serambi Guru</span><h1>${article.title}</h1><p>Serambi Guru · ${dateId(article.publishedAt)}</p></div></section>`
-    : pageHero(article.title, `Berita Sekolah · ${dateId(article.publishedAt)}`);
+    : pageHero(article.title, `${article.category ? `${article.category} · ` : "Berita Sekolah · "}${dateId(article.publishedAt)}`);
   return layout(`<main>
     ${hero}
     <section><div class="container article-container">
@@ -3259,7 +3272,7 @@ async function majorsPage() {
 async function teachersPage() {
   const data = await loadHome();
   data.teachers = await api("/api/teachers");
-  return layout(`<main>${pageHero("Guru & Tendik", "Disusun dalam tab Kepala Sekolah, Waka, K3, dan Tenaga Kependidikan agar lebih rapi.")}${teachersTabbedSections(data.teachers || [])}</main>`, data);
+  return layout(`<main>${pageHero("Guru & Tendik", "Disusun dalam tab Kepala Sekolah, Wakil Kepala Sekolah, Kepala Konsentrasi Keahlian, Guru-guru, dan Tenaga Kependidikan agar lebih rapi.")}${teachersTabbedSections(data.teachers || [])}</main>`, data);
 }
 
 async function majorDetailPage(slug) {
@@ -3322,7 +3335,7 @@ async function teacherDetailPage(id) {
                 ["Jabatan", teacher.position || "-"],
                 ["Mata Pelajaran", teacher.subject || "-"],
                 ["Bidang Keahlian", teacher.expertise || "-"],
-                ["Status", teacher.status || "-"]
+                ["Status", teacherStatusLabel(teacher.status) || "-"]
               ].map(([label, value]) => `
                 <div class="identity-row teacher-profile-row">
                   <span class="identity-label">${esc(label)}</span>
@@ -3442,8 +3455,7 @@ async function complaintPage() {
           <div class="identity-list teacher-profile-list">
             ${[
               ["Cocok Untuk", "Keluhan layanan, administrasi, pembelajaran, sarana prasarana, atau perilaku yang perlu ditindaklanjuti."],
-              ["Respon Awal", "Pengaduan masuk ke dashboard admin untuk diverifikasi oleh sekolah."],
-              ["Saran Penempatan", "Paling tepat ditempatkan sebagai halaman khusus /pengaduan dengan CTA dari halaman Kontak dan footer."]
+              ["Respon Awal", "Pengaduan yang masuk akan diverifikasi dan ditindaklanjuti oleh pihak sekolah."]
             ].map(([label, value]) => `
               <div class="identity-row teacher-profile-row">
                 <span class="identity-label">${esc(label)}</span>
@@ -3487,7 +3499,7 @@ async function render() {
     else if (path === "/galeri") app.innerHTML = await galleryPage();
     else if (path === "/agenda") app.innerHTML = await agendaPage();
     else if (path === "/pengumuman") app.innerHTML = await announcementsPage();
-    else if (path === "/unduhan") app.innerHTML = await collectionPage("/api/downloads", "Unduhan", "Dokumen resmi sekolah yang dapat diunduh.", (item) => `<article class="card"><span class="badge">${esc(item.category)}</span><h3>${esc(item.title)}</h3><div class="markdown-content">${renderMarkdownBlock(item.description)}</div><p>${esc(item.fileType)} - ${esc(item.fileSize)}</p><a class="btn ghost" href="${esc(item.fileUrl)}">Download</a></article>`);
+    else if (path === "/unduhan") app.innerHTML = await collectionPage("/api/downloads", "Unduhan", "Dokumen resmi sekolah yang dapat diunduh.", (item) => String(item.fileUrl || "").trim() ? `<article class="card"><span class="badge">${esc(item.category)}</span><h3>${esc(item.title)}</h3><div class="markdown-content">${renderMarkdownBlock(item.description)}</div><p>${esc(item.fileType)} - ${esc(item.fileSize)}</p><a class="btn ghost" href="${esc(item.fileUrl)}">Download</a></article>` : "");
     else if (path === "/berita") app.innerHTML = await beritaPage();
     else if (path === "/serambi") app.innerHTML = await serambiPage();
     else if (path.startsWith("/berita/")) app.innerHTML = await articlePage(decodeURIComponent(path.replace("/berita/", "")));

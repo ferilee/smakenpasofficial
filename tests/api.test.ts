@@ -846,9 +846,11 @@ describe("messages, users, upload, and stats endpoints", () => {
     const created = await json(await adminRequest("/articles", jsonInit("POST", {
       title: "Berita Draf Untuk Statistik",
       content: "Menghitung draf.",
-      status: "draft"
+      status: "draft",
+      category: "Prestasi"
     })));
     expect(created.data.status).toBe("draft");
+    expect(created.data.category).toBe("Prestasi");
     const after = await json(await adminRequest("/stats"));
     expect(after.data.draftArticles).toBe(before.data.draftArticles + 1);
     await adminRequest(`/articles/${created.data.id}`, { method: "DELETE" });

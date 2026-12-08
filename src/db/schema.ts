@@ -195,6 +195,7 @@ export const articles = sqliteTable("articles", {
   coverUrl: text("cover_url").notNull().default(""),
   status: text("status").notNull().default("draft"),
   rubric: text("rubric").notNull().default("berita"),
+  category: text("category").notNull().default("Umum"),
   majorId: integer("major_id"),
   authorName: text("author_name").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),

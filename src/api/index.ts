@@ -114,7 +114,7 @@ const tableFields = {
   agendas: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"],
   agendaRegistrations: ["agendaId", "schoolName", "participantName"],
   announcements: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
-  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "majorId", "publishedAt"],
+  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"],
   comments: ["articleId", "userId", "name", "body", "status"],
   studentInfos: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
   studentServices: ["title", "description", "url", "icon", "sortOrder", "isActive"],
@@ -303,6 +303,10 @@ function normalizeBody(resource: keyof typeof tableFields, body: Record<string, 
   }
   if (resource === "articles" && "rubric" in data) {
     data.rubric = String(data.rubric || "").trim().toLowerCase() === "serambi" ? "serambi" : "berita";
+  }
+  if (resource === "articles" && "category" in data) {
+    const category = String(data.category || "").trim();
+    data.category = ["Prestasi", "Kegiatan", "Pengumuman", "Umum"].includes(category) ? category : "Umum";
   }
   if (resource === "articles" && "majorId" in data) {
     // Jurusan terkait bersifat opsional: nilai kosong/0/tidak valid = tanpa jurusan (null).

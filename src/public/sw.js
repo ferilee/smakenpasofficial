@@ -1,8 +1,8 @@
-const CACHE_NAME = "websmakenpas-v86";
+const CACHE_NAME = "websmakenpas-v87";
 const SHELL_ASSETS = [
   "/",
-  "/assets/app.css?v=85",
-  "/assets/app.js?v=85",
+  "/assets/app.css?v=86",
+  "/assets/app.js?v=86",
   "/manifest.webmanifest",
   "/Logo_SMKNPasirian.png"
 ];

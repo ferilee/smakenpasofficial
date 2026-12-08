@@ -9,7 +9,7 @@ const resources = {
   agendas: { title: "Agenda", path: "/api/agendas", fields: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"] },
   agendaRegistrations: { title: "Pendaftar Agenda", path: "/api/agenda-registrations", fields: ["agendaId", "schoolName", "participantName"] },
   announcements: { title: "Pengumuman", path: "/api/announcements", fields: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
-  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "majorId", "publishedAt"] },
+  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"] },
   comments: { title: "Komentar Berita", path: "/api/comments", fields: ["name", "body", "status", "articleId"] },
   studentInfos: { title: "Info Siswa", path: "/api/student-infos", fields: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
   studentServices: { title: "Layanan Siswa", path: "/api/student-services", fields: ["title", "description", "url", "icon", "sortOrder", "isActive"] },
@@ -528,6 +528,13 @@ function formFields(config, item = {}) {
         return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Rubrik: Serambi Guru (otomatis untuk penulis)</p></div>`;
       }
       return "";
+    }
+    if (field === "category" && config.path === "/api/articles") {
+      const options = ["Prestasi", "Kegiatan", "Pengumuman", "Umum"];
+      const selected = options.includes(String(item[field] || "").trim()) ? String(item[field]).trim() : "Umum";
+      return `<div class="field"><label>Kategori Berita</label><select name="${field}">
+        ${options.map((option) => `<option value="${option}" ${selected === option ? "selected" : ""}>${option}</option>`).join("")}
+      </select><p class="hint">Kategori tampil sebagai label pada kartu dan halaman berita.</p></div>`;
     }
     if (field === "majorId") {
       // Jurusan Terkait hanya untuk artikel. Admin memilih dari daftar
