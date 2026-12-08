@@ -4384,3 +4384,130 @@ td { color: var(--ink); }
   }
   .hero-progress-bar { animation: none !important; }
 }
+
+/* === Dashboard editor mobile (Ringkasan) === */
+.editor-mobile-nav { display: none; }
+.editor-home-head { display: none; }
+@media (max-width: 860px) {
+  .admin-body { padding-bottom: 92px; }
+  .editor-home-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 4px 0 18px;
+  }
+  .editor-home-head p { margin: 0 0 2px; color: var(--muted); font-size: 14px; }
+  .editor-home-head h1 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: 0; }
+  .editor-home-head span { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
+  .editor-avatar {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 64px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 22px;
+    font-weight: 850;
+    background: linear-gradient(135deg, #3f3d99, #6d6ae0 58%, #ff6a13);
+    box-shadow: 0 16px 32px rgba(63, 61, 153, .28);
+  }
+  .editor-home-toolbar { display: none; }
+  .grid.four.editor-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .editor-stat-grid .card {
+    min-height: 104px;
+    padding: 14px 12px;
+    border-radius: 22px;
+    box-shadow: 0 14px 30px rgba(31, 41, 72, .08);
+  }
+  .editor-stat-grid .card h3 { margin: 0 0 4px; font-size: 26px; line-height: 1; }
+  .editor-stat-grid .card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .editor-attention {
+    margin-top: 14px;
+    padding: 20px;
+    border: 0;
+    border-radius: 26px;
+    color: #fff;
+    background: linear-gradient(120deg, #2f2c7d, #5552c9 58%, #7a76e8);
+    box-shadow: 0 22px 42px rgba(63, 61, 153, .3);
+  }
+  .editor-attention h2 { color: #fff; font-size: 21px; }
+  .editor-attention .hint { color: rgba(255,255,255,.86); }
+  .editor-attention .attention-list li {
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(255,255,255,.14);
+  }
+  .editor-attention .btn.ghost {
+    min-height: 44px;
+    border-color: rgba(255,255,255,.55);
+    color: #fff;
+    background: rgba(255,255,255,.12);
+  }
+  .editor-blocks .attention-card {
+    padding: 18px;
+    border-radius: 24px;
+    box-shadow: 0 14px 30px rgba(31, 41, 72, .07);
+  }
+  .editor-blocks .attention-list li {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .editor-blocks .attention-list .btn { min-height: 44px; }
+  .editor-shortcuts .btn { min-height: 48px; border-radius: 999px; }
+  .editor-mobile-nav {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 77;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: end;
+    gap: 2px;
+    padding: 8px 8px 6px;
+    border: 1px solid var(--bottom-nav-border);
+    border-radius: 26px;
+    background: var(--bottom-nav-bg);
+    box-shadow: var(--bottom-nav-shadow);
+  }
+  .editor-mobile-nav button {
+    min-height: 52px;
+    display: grid;
+    place-items: center;
+    gap: 2px;
+    padding: 5px 2px;
+    border: 0;
+    border-radius: 16px;
+    color: var(--bottom-nav-color);
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 750;
+    cursor: pointer;
+  }
+  .editor-mobile-nav button.active { color: var(--bottom-nav-active); background: var(--bottom-nav-active-bg); }
+  .editor-mobile-nav svg {
+    width: 23px;
+    height: 23px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .editor-mobile-nav .editor-mobile-add {
+    width: 58px;
+    height: 58px;
+    min-height: 58px;
+    margin: -22px auto 2px;
+    border-radius: 999px;
+    color: #fff;
+    background: linear-gradient(135deg, #3f3d99, #6d6ae0 62%, #ff6a13);
+    box-shadow: 0 16px 30px rgba(63, 61, 153, .36);
+  }
+  .editor-mobile-add span { font-size: 32px; font-weight: 400; line-height: 1; }
+}

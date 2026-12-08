@@ -960,6 +960,53 @@ async function updateMenuBadges() {
   }
 }
 
+function editorPrimaryAddPage() {
+  const candidates = [
+    ["articles", "Tulis Berita"],
+    ["announcements", "Tambah Pengumuman"],
+    ["studentAnnouncements", "Tambah Pengumuman Siswa"],
+    ["agendas", "Tambah Agenda"],
+    ["galleries", "Tambah Galeri"],
+    ["banners", "Tambah Banner"]
+  ];
+  return candidates.find(([page]) => canAccessAdminPage(page)) || null;
+}
+
+function editorMobileNav() {
+  if (currentAdminUser?.role !== "editor") return "";
+  const add = editorPrimaryAddPage();
+  const contentPage = ["articles", "announcements", "agendas", "galleries", "studentAnnouncements", "majors"]
+    .find((page) => canAccessAdminPage(page)) || "overview";
+  const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+  return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
+    <button type="button" data-mobile-nav="overview">${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>')}<span>Beranda</span></button>
+    <button type="button" data-mobile-nav="${contentPage}">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>')}<span>Konten</span></button>
+    ${add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : ""}
+    <button type="button" data-mobile-attention>${icon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>')}<span>Perhatian</span></button>
+    <button type="button" data-mobile-menu>${icon('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>Menu</span></button>
+  </nav>`;
+}
+
+function setupEditorMobileNav() {
+  document.querySelectorAll("[data-mobile-nav]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      active = button.dataset.mobileNav;
+      await renderPage(active);
+      closeAdminDrawer();
+      window.scrollTo({ top: 0 });
+    });
+  });
+  document.querySelector("[data-mobile-add]")?.addEventListener("click", (event) => {
+    gotoAdminAdd(event.currentTarget.dataset.mobileAdd);
+  });
+  document.querySelector("[data-mobile-attention]")?.addEventListener("click", async () => {
+    active = "overview";
+    await renderPage("overview");
+    document.querySelector(".editor-attention")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.querySelector("[data-mobile-menu]")?.addEventListener("click", openAdminDrawer);
+}
+
 async function dashboardView() {
   try {
     currentAdminUser = await api("/api/auth/me");
@@ -988,9 +1035,11 @@ async function dashboardView() {
         </header>
         <section id="main"></section>
       </main>
+      ${editorMobileNav()}
     </div>
     <div class="modal" id="modal"><div class="modal-box" id="modal-box"></div></div>`;
   setupAdminDrawer();
+  setupEditorMobileNav();
   document.querySelectorAll(".menu button").forEach((button) => {
     button.addEventListener("click", async () => {
       if (button.dataset.themeToggle !== undefined) {
@@ -1060,6 +1109,7 @@ function setupAdminDrawer() {
 
 function setActive(page) {
   document.querySelectorAll(".menu button").forEach((button) => button.classList.toggle("active", button.dataset.page === page));
+  document.querySelectorAll("[data-mobile-nav]").forEach((button) => button.classList.toggle("active", button.dataset.mobileNav === page));
 }
 
 async function renderPage(page) {
@@ -1101,17 +1151,31 @@ async function overview() {
   const greeting = me.name
     ? `Selamat datang, ${esc(me.name)}${myGroupLabel ? ` — ${esc(myGroupLabel)}` : ""}.`
     : "Ringkasan konten website sekolah.";
+  const isEditor = me.role === "editor";
+  const hour = new Date().getHours();
+  const dayGreeting = hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang" : hour < 19 ? "Selamat sore" : "Selamat malam";
+  const initials = String(me.name || "E").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  const editorHead = isEditor ? `
+    <div class="editor-home-head">
+      <div>
+        <p>${dayGreeting}</p>
+        <h1>Halo, ${esc(me.name || "Editor")}</h1>
+        <span>${esc(myGroupLabel || "Editor")} · SMK Negeri Pasirian</span>
+      </div>
+      <div class="editor-avatar" aria-hidden="true">${esc(initials)}</div>
+    </div>` : "";
   document.querySelector("#main").innerHTML = `
-    <div class="toolbar"><div><h1>Dashboard</h1><p>${greeting}</p></div><a class="btn secondary" href="/" target="_blank">Lihat Website</a></div>
-    <div class="grid four">
+    ${editorHead}
+    <div class="toolbar ${isEditor ? "editor-home-toolbar" : ""}"><div><h1>Dashboard</h1><p>${greeting}</p></div><a class="btn secondary" href="/" target="_blank">Lihat Website</a></div>
+    <div class="grid four ${isEditor ? "editor-stat-grid" : ""}">
       ${visibleStats.map(([key, value]) => `<div class="card"><h3>${esc(value)}</h3><p>${esc(statsLabels[key] || resources[key]?.title || key)}</p></div>`).join("")}
     </div>
-    <div class="card attention-card">
+    <div class="card attention-card ${isEditor ? "editor-attention" : ""}">
       <h2>Perlu Perhatian</h2>
       <div data-attention-list><p class="hint">Memeriksa kondisi website…</p></div>
     </div>
-    <div data-dashboard-blocks></div>
-    ${shortcuts.length ? `<div class="shortcut-row">${shortcuts.map(([page, label]) => `<button class="btn ghost" type="button" data-shortcut-add="${page}">${label}</button>`).join("")}</div>` : ""}`;
+    <div data-dashboard-blocks class="${isEditor ? "editor-blocks" : ""}"></div>
+    ${shortcuts.length ? `<div class="shortcut-row ${isEditor ? "editor-shortcuts" : ""}">${shortcuts.map(([page, label]) => `<button class="btn ghost" type="button" data-shortcut-add="${page}">${label}</button>`).join("")}</div>` : ""}`;
   document.querySelectorAll("[data-shortcut-add]").forEach((btn) =>
     btn.addEventListener("click", () => gotoAdminAdd(btn.dataset.shortcutAdd)));
   await updateMenuBadges();
