@@ -800,7 +800,16 @@ function majorsTabbedSections(data = {}) {
 
 function majorFieldCategory(item) {
   const category = String(item?.fieldCategory || "").trim().toLowerCase();
-  return ["tkb", "tmr", "ti", "bm", "sek"].includes(category) ? category : "";
+  if (["tkb", "tmr", "ti", "bm", "sek"].includes(category)) return category;
+  // Cadangan untuk data lama yang Bidang Keahliannya belum terisi di admin:
+  // kelompokkan dari nama konsentrasi agar tidak hilang dari tab bidang.
+  const name = `${item?.name || ""} ${item?.slug || ""}`.toLowerCase();
+  if (/pemodelan|bangunan|dpib|konstruksi|furnitur/.test(name)) return "tkb";
+  if (/kendaraan ringan|otomotif|permesinan/.test(name)) return "tmr";
+  if (/komputer dan jaringan|rekayasa perangkat lunak|\btkj\b|\brpl\b|informatika/.test(name)) return "ti";
+  if (/akuntansi|bisnis digital|pemasaran|perbankan/.test(name)) return "bm";
+  if (/produksi dan siaran|televisi|kriya|desain komunikasi visual|\bdkv\b|rotan/.test(name)) return "sek";
+  return "";
 }
 
 function fieldCategoryLabel(value) {

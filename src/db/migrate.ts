@@ -154,6 +154,24 @@ export function migrate() {
       }
     }
 
+    // Isi Bidang Keahlian konsentrasi lama yang masih kosong, berdasarkan
+    // namanya, agar tampil lagi di tab bidang halaman Program Keahlian.
+    const fieldCategoryBackfill: [string, string[]][] = [
+      ["tkb", ["%pemodelan%", "%bangunan%", "%dpib%", "%konstruksi%", "%furnitur%"]],
+      ["tmr", ["%kendaraan ringan%", "%otomotif%", "%permesinan%"]],
+      ["ti", ["%komputer dan jaringan%", "%rekayasa perangkat lunak%", "%informatika%"]],
+      ["bm", ["%akuntansi%", "%bisnis digital%", "%pemasaran%", "%perbankan%"]],
+      ["sek", ["%produksi dan siaran%", "%televisi%", "%kriya%", "%desain komunikasi visual%", "%rotan%"]]
+    ];
+    for (const [category, patterns] of fieldCategoryBackfill) {
+      for (const pattern of patterns) {
+        sqlite.run(
+          "UPDATE majors SET field_category = ? WHERE trim(coalesce(field_category, '')) NOT IN ('tkb', 'tmr', 'ti', 'bm', 'sek') AND lower(name) LIKE ?",
+          [category, pattern]
+        );
+      }
+    }
+
     const galleryColumns = sqlite.prepare("PRAGMA table_info(galleries)").all() as { name: string }[];
     if (!galleryColumns.some((column) => column.name === "album_url")) {
       sqlite.run("ALTER TABLE galleries ADD COLUMN album_url TEXT NOT NULL DEFAULT ''");
