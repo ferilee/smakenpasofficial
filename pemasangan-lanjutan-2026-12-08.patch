@@ -78,7 +78,7 @@ index 4583147..eba7b66 100644
  });
  
 diff --git a/src/public/admin.js b/src/public/admin.js
-index 6a0bc0a..a23dcf7 100644
+index 6a0bc0a..7d5e99e 100644
 --- a/src/public/admin.js
 +++ b/src/public/admin.js
 @@ -424,6 +424,19 @@ async function api(path, options = {}) {
@@ -176,7 +176,32 @@ index 6a0bc0a..a23dcf7 100644
          </header>
          <section id="main"></section>
        </main>
-@@ -1823,7 +1836,7 @@ async function resourcePage(key) {
+@@ -1168,7 +1181,7 @@ async function overview() {
+     ${editorHead}
+     <div class="toolbar ${isEditor ? "editor-home-toolbar" : ""}"><div><h1>Dashboard</h1><p>${greeting}</p></div><a class="btn secondary" href="/" target="_blank">Lihat Website</a></div>
+     <div class="grid four ${isEditor ? "editor-stat-grid" : ""}">
+-      ${visibleStats.map(([key, value]) => `<div class="card"><h3>${esc(value)}</h3><p>${esc(statsLabels[key] || resources[key]?.title || key)}</p></div>`).join("")}
++      ${(isEditor && window.matchMedia("(max-width: 860px)").matches ? visibleStats.slice(0, 3) : visibleStats).map(([key, value]) => `<div class="card"><h3>${esc(value)}</h3><p>${esc(statsLabels[key] || resources[key]?.title || key)}</p></div>`).join("")}
+     </div>
+     <div class="card attention-card ${isEditor ? "editor-attention" : ""}">
+       <h2>Perlu Perhatian</h2>
+@@ -1320,6 +1333,15 @@ async function dashboardBlocks(stats) {
+     }
+   }
+ 
++  // Mobile editor: struktur blok sama untuk semua kelompok — Draf Saya,
++  // Draf Kelompok Saya, lalu Album Terbaru. Blok khusus kelompok hanya
++  // tampil di desktop; izin fitur tiap kelompok tidak berubah.
++  if (isEditor && window.matchMedia("(max-width: 860px)").matches) {
++    const albums = await albumBlock();
++    if (albums) blocks.push(albums);
++    return blocks.join("");
++  }
++
+   // Waka Humas (untuk admin: antrean terbit global).
+   if (inGroup("humas")) {
+     const queueResources = [
+@@ -1823,7 +1845,7 @@ async function resourcePage(key) {
        ? rows.filter((row) => articleRubricFilter === "all" ? true : String(row.rubric || "berita") === articleRubricFilter)
        : rows;
    const rowMarkup = (row) => {
@@ -185,7 +210,7 @@ index 6a0bc0a..a23dcf7 100644
      const title = key === "users"
        ? row.name || row.username || "-"
        : row.name || row.title || row.participantName || row.username || row.subject || "-";
-@@ -1854,7 +1867,7 @@ async function resourcePage(key) {
+@@ -1854,7 +1876,7 @@ async function resourcePage(key) {
          ${key === "articles" ? `<select id="article-rubric-filter" class="admin-filter"><option value="all" ${articleRubricFilter === "all" ? "selected" : ""}>Semua Rubrik</option><option value="berita" ${articleRubricFilter === "berita" ? "selected" : ""}>Berita</option><option value="serambi" ${articleRubricFilter === "serambi" ? "selected" : ""}>Serambi Guru</option></select>` : ""}
          ${key === "complaints" ? `<select id="complaint-status-filter" class="admin-filter"><option value="all" ${complaintStatusFilter === "all" ? "selected" : ""}>Semua Status</option><option value="new" ${complaintStatusFilter === "new" ? "selected" : ""}>Baru</option><option value="reviewed" ${complaintStatusFilter === "reviewed" ? "selected" : ""}>Ditinjau</option><option value="resolved" ${complaintStatusFilter === "resolved" ? "selected" : ""}>Selesai</option></select>` : ""}
          ${key === "agendaRegistrations" ? '<button class="btn ghost" type="button" data-export-registrations>Unduh CSV</button>' : ""}
@@ -194,7 +219,7 @@ index 6a0bc0a..a23dcf7 100644
        </div>
      </div>
      ${key === "teachers" ? `
-@@ -2471,6 +2484,25 @@ function openForm(key, item = {}) {
+@@ -2471,6 +2493,25 @@ function openForm(key, item = {}) {
    setupMarkdownEditors(form);
    wireKnownImageUploadFields(form, item);
    if (key === "articles") {
@@ -255,12 +280,12 @@ index c6ade63..0bf5c58 100644
      display: flex;
      align-items: center;
 diff --git a/src/public/sw.js b/src/public/sw.js
-index 3460adb..20f29af 100644
+index 3460adb..e56c0bb 100644
 --- a/src/public/sw.js
 +++ b/src/public/sw.js
 @@ -1,7 +1,7 @@
 -const CACHE_NAME = "websmakenpas-v89";
-+const CACHE_NAME = "websmakenpas-v95";
++const CACHE_NAME = "websmakenpas-v96";
  const SHELL_ASSETS = [
    "/",
 -  "/assets/app.css?v=87",
@@ -269,7 +294,7 @@ index 3460adb..20f29af 100644
    "/manifest.webmanifest",
    "/Logo_SMKNPasirian.png"
 diff --git a/src/ui/pages.ts b/src/ui/pages.ts
-index 074adee..1dd2775 100644
+index 074adee..02d37e1 100644
 --- a/src/ui/pages.ts
 +++ b/src/ui/pages.ts
 @@ -52,7 +52,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string) {
@@ -291,7 +316,7 @@ index 074adee..1dd2775 100644
  <body class="admin-body">
    <div id="admin"></div>
 -  <script src="/assets/admin.js?v=79"></script>
-+  <script src="/assets/admin.js?v=85"></script>
++  <script src="/assets/admin.js?v=86"></script>
  </body>
  </html>`;
  }
