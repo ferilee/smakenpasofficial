@@ -2023,3 +2023,142 @@ describe("hapus berita milik sendiri (kepemilikan artikel)", () => {
     expect(after.status).toBe(404);
   });
 });
+
+describe("hapus galeri milik sendiri (kepemilikan galeri)", () => {
+  const createdUserIds: number[] = [];
+  const createdGalleryIds: number[] = [];
+  let owner: { id: number; cookie: string; name: string };
+  let other: { id: number; cookie: string; name: string };
+
+  async function createEditor(username: string, name: string) {
+    const created = await json(await adminRequest("/users", jsonInit("POST", {
+      name,
+      username,
+      email: `${username}@test.local`,
+      password: "secret123",
+      role: "editor",
+      editorGroup: "humas",
+      majorId: 0
+    })));
+    createdUserIds.push(created.data.id);
+    return { id: created.data.id, cookie: `session=${testToken(created.data.id)}`, name };
+  }
+
+  function asUser(cookie: string, path: string, init: RequestInit = {}) {
+    return request(path, {
+      ...init,
+      headers: { Cookie: cookie, ...(init.headers || {}) }
+    });
+  }
+
+  async function editorGallery(cookie: string, title: string) {
+    const res = await asUser(cookie, "/galleries", {
+      ...jsonInit("POST", { title, category: "Kegiatan" }),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+    const created = await json(res);
+    expect(res.status).toBe(201);
+    createdGalleryIds.push(created.data.id);
+    return created.data;
+  }
+
+  beforeAll(async () => {
+    await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { humas: ["galleries"] }
+    }));
+    owner = await createEditor("pemilikgaleri", "Editor Pemilik Galeri");
+    other = await createEditor("editorlaingaleri", "Editor Lain Galeri");
+  });
+
+  afterAll(async () => {
+    for (const id of createdGalleryIds) await adminRequest(`/galleries/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("editor deletes their own gallery", async () => {
+    const gallery = await editorGallery(owner.cookie, "Album Milik Sendiri Untuk Dihapus");
+    expect(gallery.authorName).toBe(owner.name);
+
+    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.data.deleted).toBe(true);
+  });
+
+  test("editor cannot delete another editor's gallery", async () => {
+    const gallery = await editorGallery(other.cookie, "Album Editor Lain Tidak Boleh Dihapus");
+    expect(gallery.authorName).toBe(other.name);
+
+    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor hanya dapat menghapus galeri yang diterbitkan sendiri");
+
+    const after = await adminRequest(`/galleries/${gallery.id}`);
+    expect(after.status).toBe(200);
+  });
+
+  test("editor cannot delete a gallery with no recorded publisher", async () => {
+    const gallery = await editorGallery(owner.cookie, "Album Tanpa Penerbit Tidak Boleh Dihapus Editor");
+    const { sqlite } = await import("../src/db/client");
+    sqlite.run("UPDATE galleries SET author_name = '' WHERE id = ?", [gallery.id]);
+
+    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor hanya dapat menghapus galeri yang diterbitkan sendiri");
+  });
+
+  test("admin deletes an editor's gallery", async () => {
+    const gallery = await editorGallery(owner.cookie, "Album Editor Dihapus Admin");
+
+    const res = await adminRequest(`/galleries/${gallery.id}`, { method: "DELETE" });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.data.deleted).toBe(true);
+  });
+});
+
+describe("editor tidak dapat menambah program keahlian baru", () => {
+  const createdUserIds: number[] = [];
+  const createdMajorIds: number[] = [];
+
+  afterAll(async () => {
+    for (const id of createdMajorIds) await adminRequest(`/majors/${id}`, { method: "DELETE" });
+    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
+    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
+  });
+
+  test("editor with majors permission is refused, admin can create", async () => {
+    await adminRequest("/editor-permissions", jsonInit("PUT", {
+      permissions: [],
+      groupPermissions: { humas: ["majors"] }
+    }));
+    const created = await json(await adminRequest("/users", jsonInit("POST", {
+      name: "Editor Uji Tambah Jurusan",
+      username: "editorujitambahjurusan",
+      email: "editorujitambahjurusan@test.local",
+      password: "secret123",
+      role: "editor",
+      editorGroup: "humas",
+      majorId: 0
+    })));
+    createdUserIds.push(created.data.id);
+    const cookie = `session=${testToken(created.data.id)}`;
+
+    const res = await request("/majors", {
+      ...jsonInit("POST", { name: "Jurusan Uji Editor Tidak Boleh" }),
+      headers: { Cookie: cookie, "Content-Type": "application/json" }
+    });
+    const body = await json(res);
+    expect(res.status).toBe(403);
+    expect(body.error.message).toBe("Editor tidak dapat menambah program keahlian baru.");
+
+    const adminRes = await adminRequest("/majors", jsonInit("POST", { name: "Jurusan Uji Admin Boleh" }));
+    const adminBody = await json(adminRes);
+    expect(adminRes.status).toBe(201);
+    createdMajorIds.push(adminBody.data.id);
+  });
+});

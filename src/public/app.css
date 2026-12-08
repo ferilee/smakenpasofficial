@@ -4387,9 +4387,29 @@ td { color: var(--ink); }
 
 /* === Dashboard editor mobile (Ringkasan) === */
 .editor-mobile-nav { display: none; }
+.editor-topbar-avatar { display: none; }
 .editor-home-head { display: none; }
 @media (max-width: 860px) {
   .admin-body { padding-bottom: 92px; }
+  /* Editor mobile memakai bottom navigation; hamburger tidak ditampilkan.
+     Menu lengkap dibuka lewat avatar inisial di topbar. */
+  .admin-layout.is-editor .hamburger-btn { display: none; }
+  .editor-topbar-avatar {
+    margin-left: auto;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 850;
+    background: linear-gradient(135deg, #3f3d99, #6d6ae0 58%, #ff6a13);
+    box-shadow: 0 10px 22px rgba(63, 61, 153, .28);
+    cursor: pointer;
+  }
   .editor-home-head {
     display: flex;
     align-items: center;

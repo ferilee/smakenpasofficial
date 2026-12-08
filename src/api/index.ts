@@ -559,6 +559,12 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
     if (user.role === "editor" && editorDraftOnlyResources.has(String(resource))) {
       data.status = "draft";
     }
+    if (resource === "galleries") {
+      // Penerbit galeri dicatat server saat dibuat dan tidak bisa diubah
+      // lewat formulir, agar aturan hapus milik sendiri bisa ditegakkan.
+      if (isCreate) data.authorName = user.name;
+      else delete data.authorName;
+    }
     if (resource === "articles") {
       data.updatedBy = user.name;
       if (isCreate && !String(data.authorName || "").trim()) data.authorName = user.name;
@@ -621,6 +627,12 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
   });
 
   app.post(path, guard, async (c) => {
+    if (resource === "majors") {
+      const user = await currentUser(c);
+      if (user?.role === "editor") {
+        return c.json(fail("Editor tidak dapat menambah program keahlian baru.", 403), 403);
+      }
+    }
     const scoped = await scopedMajorId(c);
     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat membuat jurusan baru.", 403), 403);
     if (await penulisDomainBlocked(c)) return c.json(fail(penulisDomainMessage, 403), 403);
@@ -648,13 +660,17 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
   app.delete(`${path}/:id`, guard, async (c) => {
     const scoped = await scopedMajorId(c);
     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat menghapus jurusan.", 403), 403);
-    if (resource === "articles") {
+    if (resource === "articles" || resource === "galleries") {
       const user = await currentUser(c);
       if (user?.role === "editor") {
-        const article = await db.select({ authorName: articles.authorName }).from(articles).where(eq(articles.id, Number(c.req.param("id")))).get();
-        if (!article) return c.json(fail("Data tidak ditemukan.", 404), 404);
-        if (!String(article.authorName || "").trim() || article.authorName !== user.name) {
-          return c.json(fail("Editor hanya dapat menghapus berita yang ditulis sendiri", 403), 403);
+        const ownerTable = resource === "articles" ? articles : galleries;
+        const row = await db.select({ authorName: ownerTable.authorName }).from(ownerTable).where(eq(ownerTable.id, Number(c.req.param("id")))).get();
+        if (!row) return c.json(fail("Data tidak ditemukan.", 404), 404);
+        if (!String(row.authorName || "").trim() || row.authorName !== user.name) {
+          const message = resource === "articles"
+            ? "Editor hanya dapat menghapus berita yang ditulis sendiri"
+            : "Editor hanya dapat menghapus galeri yang diterbitkan sendiri";
+          return c.json(fail(message, 403), 403);
         }
       }
     }

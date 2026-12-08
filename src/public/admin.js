@@ -424,6 +424,19 @@ async function api(path, options = {}) {
 }
 
 function fieldLabel(field) {
+  const labels = {
+    title: "Judul",
+    name: "Nama",
+    slug: "Slug (alamat URL)",
+    excerpt: "Ringkasan",
+    content: "Isi",
+    description: "Deskripsi",
+    coverUrl: "URL Gambar Sampul",
+    status: "Status",
+    category: "Kategori",
+    publishedAt: "Tanggal Terbit"
+  };
+  if (labels[field]) return labels[field];
   if (field === "rubric") return "Rubrik";
   if (field === "majorId") return "Jurusan Terkait";
   if (field === "body") return "Isi Komentar";
@@ -501,10 +514,10 @@ function markdownField(field, value, { rows = 8, hint = "", label = fieldLabel(f
       <button type="button" data-markdown-align="right" title="Rata kanan">R</button>
       <button type="button" data-markdown-align="justify" title="Rata kiri kanan">J</button>
     </div>
-    <textarea name="${field}" rows="${rows}" data-markdown-input placeholder="Tulis konten menggunakan Markdown">${value}</textarea>
-    ${hint || '<p class="hint">Mendukung heading, teks tebal/miring, daftar, kutipan, kode, tautan, dan alignment.</p>'}
+    <textarea name="${field}" rows="${rows}" data-markdown-input placeholder="Tulis menggunakan Markdown">${value}</textarea>
+    ${hint || '<p class="hint">Mendukung judul bagian, teks tebal/miring, daftar, kutipan, kode, tautan, dan perataan.</p>'}
     <details class="markdown-preview-panel">
-      <summary>Preview Markdown</summary>
+      <summary>Pratinjau Markdown</summary>
       <div class="markdown-preview" data-markdown-preview></div>
     </details>
   </div>`;
@@ -552,6 +565,12 @@ function formFields(config, item = {}) {
         return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Jurusan Terkait: <span data-article-major-name>jurusan Anda</span> (otomatis)</p></div>`;
       }
       return "";
+    }
+    if (field === "excerpt") {
+      return `<div class="field"><label>${fieldLabel(field)}</label><textarea name="${field}" rows="2" placeholder="Ringkasan singkat 1-2 kalimat">${value}</textarea><p class="hint">Tampil di kartu daftar berita. Boleh dikosongkan — ringkasan diambil otomatis dari awal isi berita.</p></div>`;
+    }
+    if (field === "slug") {
+      return `<div class="field"><label>${fieldLabel(field)}</label><input name="${field}" value="${value}" placeholder="terisi-otomatis-dari-judul"><p class="hint">Terisi otomatis dari Judul. Boleh diubah manual bila perlu.</p></div>`;
     }
     if (field === "status") {
       const selected = String(item[field] || "").trim().toLowerCase();
@@ -975,15 +994,13 @@ function editorPrimaryAddPage() {
 function editorMobileNav() {
   if (currentAdminUser?.role !== "editor") return "";
   const add = editorPrimaryAddPage();
-  const contentPage = ["articles", "announcements", "agendas", "galleries", "studentAnnouncements", "majors"]
-    .find((page) => canAccessAdminPage(page)) || "overview";
   const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
     <button type="button" data-mobile-nav="overview">${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>')}<span>Beranda</span></button>
-    <button type="button" data-mobile-nav="${contentPage}">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>')}<span>Konten</span></button>
+    <button type="button" data-mobile-nav="galleries">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/>')}<span>Galeri</span></button>
     ${add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : ""}
-    <button type="button" data-mobile-attention>${icon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>')}<span>Perhatian</span></button>
-    <button type="button" data-mobile-menu>${icon('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>Menu</span></button>
+    <button type="button" data-mobile-nav="studentInfos">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>')}<span>Info Siswa</span></button>
+    <button type="button" data-mobile-nav="articles">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>')}<span>Berita</span></button>
   </nav>`;
 }
 
@@ -999,11 +1016,6 @@ function setupEditorMobileNav() {
   document.querySelector("[data-mobile-add]")?.addEventListener("click", (event) => {
     gotoAdminAdd(event.currentTarget.dataset.mobileAdd);
   });
-  document.querySelector("[data-mobile-attention]")?.addEventListener("click", async () => {
-    active = "overview";
-    await renderPage("overview");
-    document.querySelector(".editor-attention")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
   document.querySelector("[data-mobile-menu]")?.addEventListener("click", openAdminDrawer);
 }
 
@@ -1015,7 +1027,7 @@ async function dashboardView() {
     return;
   }
   root.innerHTML = `
-    <div class="admin-layout">
+    <div class="admin-layout${currentAdminUser.role === "editor" ? " is-editor" : ""}">
       <div class="admin-backdrop" data-admin-drawer-close hidden></div>
       <aside class="sidebar" id="admin-sidebar" aria-hidden="true">
         <div class="brand"><img class="brand-mark brand-logo" src="/Logo_SMKNPasirian.png" alt="Logo SMK Negeri Pasirian"><span>Dashboard</span></div>
@@ -1032,6 +1044,7 @@ async function dashboardView() {
             <strong>Dashboard Admin</strong>
             <span>${currentAdminUser.role === "editor" ? `Editor${editorGroupLabels[currentAdminUser.editorGroup] ? ` ${editorGroupLabels[currentAdminUser.editorGroup]}` : ""} - akses terbatas` : "Admin - akses penuh"}</span>
           </div>
+          ${currentAdminUser.role === "editor" ? `<button class="editor-topbar-avatar" type="button" data-mobile-menu aria-label="Buka menu lengkap">${esc(String(currentAdminUser.name || "E").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase())}</button>` : ""}
         </header>
         <section id="main"></section>
       </main>
@@ -1823,7 +1836,7 @@ async function resourcePage(key) {
       ? rows.filter((row) => articleRubricFilter === "all" ? true : String(row.rubric || "berita") === articleRubricFilter)
       : rows;
   const rowMarkup = (row) => {
-    const canDelete = key !== "articles" || currentAdminUser?.role !== "editor" || row.authorName === currentAdminUser?.name;
+    const canDelete = (key !== "articles" && key !== "galleries") || currentAdminUser?.role !== "editor" || row.authorName === currentAdminUser?.name;
     const title = key === "users"
       ? row.name || row.username || "-"
       : row.name || row.title || row.participantName || row.username || row.subject || "-";
@@ -1854,7 +1867,7 @@ async function resourcePage(key) {
         ${key === "articles" ? `<select id="article-rubric-filter" class="admin-filter"><option value="all" ${articleRubricFilter === "all" ? "selected" : ""}>Semua Rubrik</option><option value="berita" ${articleRubricFilter === "berita" ? "selected" : ""}>Berita</option><option value="serambi" ${articleRubricFilter === "serambi" ? "selected" : ""}>Serambi Guru</option></select>` : ""}
         ${key === "complaints" ? `<select id="complaint-status-filter" class="admin-filter"><option value="all" ${complaintStatusFilter === "all" ? "selected" : ""}>Semua Status</option><option value="new" ${complaintStatusFilter === "new" ? "selected" : ""}>Baru</option><option value="reviewed" ${complaintStatusFilter === "reviewed" ? "selected" : ""}>Ditinjau</option><option value="resolved" ${complaintStatusFilter === "resolved" ? "selected" : ""}>Selesai</option></select>` : ""}
         ${key === "agendaRegistrations" ? '<button class="btn ghost" type="button" data-export-registrations>Unduh CSV</button>' : ""}
-        <button class="btn" id="add">Tambah</button>
+        ${key === "majors" && currentAdminUser?.role === "editor" ? "" : '<button class="btn" id="add">Tambah</button>'}
       </div>
     </div>
     ${key === "teachers" ? `
@@ -2471,6 +2484,25 @@ function openForm(key, item = {}) {
   setupMarkdownEditors(form);
   wireKnownImageUploadFields(form, item);
   if (key === "articles") {
+    const titleInput = form.querySelector('[name="title"]');
+    const slugInput = form.querySelector('[name="slug"]');
+    if (titleInput && slugInput) {
+      const slugifyTitle = (text) => String(text || "")
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)+/g, "");
+      // Berita baru: slug mengikuti Judul sampai diubah manual.
+      // Berita lama: slug yang sudah ada tidak ditimpa.
+      let slugManual = Boolean(item.id && slugInput.value.trim());
+      slugInput.addEventListener("input", () => {
+        slugManual = slugInput.value.trim() !== "" && slugInput.value !== slugifyTitle(titleInput.value);
+      });
+      titleInput.addEventListener("input", () => {
+        if (!slugManual) slugInput.value = slugifyTitle(titleInput.value);
+      });
+    }
     const articleMajorSelect = form.querySelector("[data-article-major-select]");
     const articleMajorName = form.querySelector("[data-article-major-name]");
     if (articleMajorSelect || articleMajorName) {

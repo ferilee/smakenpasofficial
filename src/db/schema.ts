@@ -114,6 +114,7 @@ export const galleries = sqliteTable("galleries", {
   coverUrl: text("cover_url").notNull().default(""),
   albumUrl: text("album_url").notNull().default(""),
   showOnHome: integer("show_on_home", { mode: "boolean" }).notNull().default(false),
+  authorName: text("author_name").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 

@@ -176,6 +176,9 @@ export function migrate() {
     if (!galleryColumns.some((column) => column.name === "album_url")) {
       sqlite.run("ALTER TABLE galleries ADD COLUMN album_url TEXT NOT NULL DEFAULT ''");
     }
+    if (!galleryColumns.some((column) => column.name === "author_name")) {
+      sqlite.run("ALTER TABLE galleries ADD COLUMN author_name TEXT NOT NULL DEFAULT ''");
+    }
 
     const complaintColumns = sqlite.prepare("PRAGMA table_info(complaints)").all() as { name: string }[];
     if (!complaintColumns.some((column) => column.name === "attachment_url")) {
