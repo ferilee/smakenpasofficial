@@ -1,8 +1,61 @@
+diff --git a/src/api/index.ts b/src/api/index.ts
+index 3b1bf9c..21f9b83 100644
+--- a/src/api/index.ts
++++ b/src/api/index.ts
+@@ -559,6 +559,12 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
+     if (user.role === "editor" && editorDraftOnlyResources.has(String(resource))) {
+       data.status = "draft";
+     }
++    if (resource === "galleries") {
++      // Penerbit galeri dicatat server saat dibuat dan tidak bisa diubah
++      // lewat formulir, agar aturan hapus milik sendiri bisa ditegakkan.
++      if (isCreate) data.authorName = user.name;
++      else delete data.authorName;
++    }
+     if (resource === "articles") {
+       data.updatedBy = user.name;
+       if (isCreate && !String(data.authorName || "").trim()) data.authorName = user.name;
+@@ -621,6 +627,12 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
+   });
+ 
+   app.post(path, guard, async (c) => {
++    if (resource === "majors") {
++      const user = await currentUser(c);
++      if (user?.role === "editor") {
++        return c.json(fail("Editor tidak dapat menambah program keahlian baru.", 403), 403);
++      }
++    }
+     const scoped = await scopedMajorId(c);
+     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat membuat jurusan baru.", 403), 403);
+     if (await penulisDomainBlocked(c)) return c.json(fail(penulisDomainMessage, 403), 403);
+@@ -648,13 +660,17 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
+   app.delete(`${path}/:id`, guard, async (c) => {
+     const scoped = await scopedMajorId(c);
+     if (scoped) return c.json(fail("Editor konsentrasi tidak dapat menghapus jurusan.", 403), 403);
+-    if (resource === "articles") {
++    if (resource === "articles" || resource === "galleries") {
+       const user = await currentUser(c);
+       if (user?.role === "editor") {
+-        const article = await db.select({ authorName: articles.authorName }).from(articles).where(eq(articles.id, Number(c.req.param("id")))).get();
+-        if (!article) return c.json(fail("Data tidak ditemukan.", 404), 404);
+-        if (!String(article.authorName || "").trim() || article.authorName !== user.name) {
+-          return c.json(fail("Editor hanya dapat menghapus berita yang ditulis sendiri", 403), 403);
++        const ownerTable = resource === "articles" ? articles : galleries;
++        const row = await db.select({ authorName: ownerTable.authorName }).from(ownerTable).where(eq(ownerTable.id, Number(c.req.param("id")))).get();
++        if (!row) return c.json(fail("Data tidak ditemukan.", 404), 404);
++        if (!String(row.authorName || "").trim() || row.authorName !== user.name) {
++          const message = resource === "articles"
++            ? "Editor hanya dapat menghapus berita yang ditulis sendiri"
++            : "Editor hanya dapat menghapus galeri yang diterbitkan sendiri";
++          return c.json(fail(message, 403), 403);
+         }
+       }
+     }
 diff --git a/src/db/migrate.ts b/src/db/migrate.ts
-index 24b0327..8c19d3c 100644
+index 24b0327..01325d4 100644
 --- a/src/db/migrate.ts
 +++ b/src/db/migrate.ts
-@@ -154,6 +154,24 @@ export function migrate() {
+@@ -154,10 +154,31 @@ export function migrate() {
        }
      }
  
@@ -27,8 +80,27 @@ index 24b0327..8c19d3c 100644
      const galleryColumns = sqlite.prepare("PRAGMA table_info(galleries)").all() as { name: string }[];
      if (!galleryColumns.some((column) => column.name === "album_url")) {
        sqlite.run("ALTER TABLE galleries ADD COLUMN album_url TEXT NOT NULL DEFAULT ''");
+     }
++    if (!galleryColumns.some((column) => column.name === "author_name")) {
++      sqlite.run("ALTER TABLE galleries ADD COLUMN author_name TEXT NOT NULL DEFAULT ''");
++    }
+ 
+     const complaintColumns = sqlite.prepare("PRAGMA table_info(complaints)").all() as { name: string }[];
+     if (!complaintColumns.some((column) => column.name === "attachment_url")) {
+diff --git a/src/db/schema.ts b/src/db/schema.ts
+index 4583147..eba7b66 100644
+--- a/src/db/schema.ts
++++ b/src/db/schema.ts
+@@ -114,6 +114,7 @@ export const galleries = sqliteTable("galleries", {
+   coverUrl: text("cover_url").notNull().default(""),
+   albumUrl: text("album_url").notNull().default(""),
+   showOnHome: integer("show_on_home", { mode: "boolean" }).notNull().default(false),
++  authorName: text("author_name").notNull().default(""),
+   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
+ });
+ 
 diff --git a/src/public/admin.js b/src/public/admin.js
-index 6a0bc0a..73e53ab 100644
+index 6a0bc0a..a23dcf7 100644
 --- a/src/public/admin.js
 +++ b/src/public/admin.js
 @@ -424,6 +424,19 @@ async function api(path, options = {}) {
@@ -78,7 +150,73 @@ index 6a0bc0a..73e53ab 100644
      if (field === "status") {
        const selected = String(item[field] || "").trim().toLowerCase();
        const statusOptions = config.path === "/api/articles"
-@@ -2471,6 +2490,25 @@ function openForm(key, item = {}) {
+@@ -975,15 +994,13 @@ function editorPrimaryAddPage() {
+ function editorMobileNav() {
+   if (currentAdminUser?.role !== "editor") return "";
+   const add = editorPrimaryAddPage();
+-  const contentPage = ["articles", "announcements", "agendas", "galleries", "studentAnnouncements", "majors"]
+-    .find((page) => canAccessAdminPage(page)) || "overview";
+   const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+   return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
+     <button type="button" data-mobile-nav="overview">${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>')}<span>Beranda</span></button>
+-    <button type="button" data-mobile-nav="${contentPage}">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6"/>')}<span>Konten</span></button>
++    <button type="button" data-mobile-nav="galleries">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/>')}<span>Galeri</span></button>
+     ${add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : ""}
+-    <button type="button" data-mobile-attention>${icon('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>')}<span>Perhatian</span></button>
+-    <button type="button" data-mobile-menu>${icon('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>Menu</span></button>
++    <button type="button" data-mobile-nav="studentInfos">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>')}<span>Info Siswa</span></button>
++    <button type="button" data-mobile-nav="articles">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>')}<span>Berita</span></button>
+   </nav>`;
+ }
+ 
+@@ -999,11 +1016,6 @@ function setupEditorMobileNav() {
+   document.querySelector("[data-mobile-add]")?.addEventListener("click", (event) => {
+     gotoAdminAdd(event.currentTarget.dataset.mobileAdd);
+   });
+-  document.querySelector("[data-mobile-attention]")?.addEventListener("click", async () => {
+-    active = "overview";
+-    await renderPage("overview");
+-    document.querySelector(".editor-attention")?.scrollIntoView({ behavior: "smooth", block: "start" });
+-  });
+   document.querySelector("[data-mobile-menu]")?.addEventListener("click", openAdminDrawer);
+ }
+ 
+@@ -1015,7 +1027,7 @@ async function dashboardView() {
+     return;
+   }
+   root.innerHTML = `
+-    <div class="admin-layout">
++    <div class="admin-layout${currentAdminUser.role === "editor" ? " is-editor" : ""}">
+       <div class="admin-backdrop" data-admin-drawer-close hidden></div>
+       <aside class="sidebar" id="admin-sidebar" aria-hidden="true">
+         <div class="brand"><img class="brand-mark brand-logo" src="/Logo_SMKNPasirian.png" alt="Logo SMK Negeri Pasirian"><span>Dashboard</span></div>
+@@ -1032,6 +1044,7 @@ async function dashboardView() {
+             <strong>Dashboard Admin</strong>
+             <span>${currentAdminUser.role === "editor" ? `Editor${editorGroupLabels[currentAdminUser.editorGroup] ? ` ${editorGroupLabels[currentAdminUser.editorGroup]}` : ""} - akses terbatas` : "Admin - akses penuh"}</span>
+           </div>
++          ${currentAdminUser.role === "editor" ? `<button class="editor-topbar-avatar" type="button" data-mobile-menu aria-label="Buka menu lengkap">${esc(String(currentAdminUser.name || "E").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase())}</button>` : ""}
+         </header>
+         <section id="main"></section>
+       </main>
+@@ -1823,7 +1836,7 @@ async function resourcePage(key) {
+       ? rows.filter((row) => articleRubricFilter === "all" ? true : String(row.rubric || "berita") === articleRubricFilter)
+       : rows;
+   const rowMarkup = (row) => {
+-    const canDelete = key !== "articles" || currentAdminUser?.role !== "editor" || row.authorName === currentAdminUser?.name;
++    const canDelete = (key !== "articles" && key !== "galleries") || currentAdminUser?.role !== "editor" || row.authorName === currentAdminUser?.name;
+     const title = key === "users"
+       ? row.name || row.username || "-"
+       : row.name || row.title || row.participantName || row.username || row.subject || "-";
+@@ -1854,7 +1867,7 @@ async function resourcePage(key) {
+         ${key === "articles" ? `<select id="article-rubric-filter" class="admin-filter"><option value="all" ${articleRubricFilter === "all" ? "selected" : ""}>Semua Rubrik</option><option value="berita" ${articleRubricFilter === "berita" ? "selected" : ""}>Berita</option><option value="serambi" ${articleRubricFilter === "serambi" ? "selected" : ""}>Serambi Guru</option></select>` : ""}
+         ${key === "complaints" ? `<select id="complaint-status-filter" class="admin-filter"><option value="all" ${complaintStatusFilter === "all" ? "selected" : ""}>Semua Status</option><option value="new" ${complaintStatusFilter === "new" ? "selected" : ""}>Baru</option><option value="reviewed" ${complaintStatusFilter === "reviewed" ? "selected" : ""}>Ditinjau</option><option value="resolved" ${complaintStatusFilter === "resolved" ? "selected" : ""}>Selesai</option></select>` : ""}
+         ${key === "agendaRegistrations" ? '<button class="btn ghost" type="button" data-export-registrations>Unduh CSV</button>' : ""}
+-        <button class="btn" id="add">Tambah</button>
++        ${key === "majors" && currentAdminUser?.role === "editor" ? "" : '<button class="btn" id="add">Tambah</button>'}
+       </div>
+     </div>
+     ${key === "teachers" ? `
+@@ -2471,6 +2484,25 @@ function openForm(key, item = {}) {
    setupMarkdownEditors(form);
    wireKnownImageUploadFields(form, item);
    if (key === "articles") {
@@ -104,6 +242,40 @@ index 6a0bc0a..73e53ab 100644
      const articleMajorSelect = form.querySelector("[data-article-major-select]");
      const articleMajorName = form.querySelector("[data-article-major-name]");
      if (articleMajorSelect || articleMajorName) {
+diff --git a/src/public/app.css b/src/public/app.css
+index c6ade63..0bf5c58 100644
+--- a/src/public/app.css
++++ b/src/public/app.css
+@@ -4387,9 +4387,29 @@ td { color: var(--ink); }
+ 
+ /* === Dashboard editor mobile (Ringkasan) === */
+ .editor-mobile-nav { display: none; }
++.editor-topbar-avatar { display: none; }
+ .editor-home-head { display: none; }
+ @media (max-width: 860px) {
+   .admin-body { padding-bottom: 92px; }
++  /* Editor mobile memakai bottom navigation; hamburger tidak ditampilkan.
++     Menu lengkap dibuka lewat avatar inisial di topbar. */
++  .admin-layout.is-editor .hamburger-btn { display: none; }
++  .editor-topbar-avatar {
++    margin-left: auto;
++    width: 44px;
++    height: 44px;
++    display: grid;
++    place-items: center;
++    border: 0;
++    border-radius: 999px;
++    color: #fff;
++    font: inherit;
++    font-size: 15px;
++    font-weight: 850;
++    background: linear-gradient(135deg, #3f3d99, #6d6ae0 58%, #ff6a13);
++    box-shadow: 0 10px 22px rgba(63, 61, 153, .28);
++    cursor: pointer;
++  }
+   .editor-home-head {
+     display: flex;
+     align-items: center;
 diff --git a/src/public/app.js b/src/public/app.js
 index 013d69f..84dcd34 100644
 --- a/src/public/app.js
@@ -127,24 +299,34 @@ index 013d69f..84dcd34 100644
  
  function fieldCategoryLabel(value) {
 diff --git a/src/public/sw.js b/src/public/sw.js
-index 1413ecc..9b0434f 100644
+index 1413ecc..20f29af 100644
 --- a/src/public/sw.js
 +++ b/src/public/sw.js
 @@ -1,8 +1,8 @@
 -const CACHE_NAME = "websmakenpas-v88";
-+const CACHE_NAME = "websmakenpas-v90";
++const CACHE_NAME = "websmakenpas-v95";
  const SHELL_ASSETS = [
    "/",
-   "/assets/app.css?v=87",
+-  "/assets/app.css?v=87",
 -  "/assets/app.js?v=86",
++  "/assets/app.css?v=90",
 +  "/assets/app.js?v=87",
    "/manifest.webmanifest",
    "/Logo_SMKNPasirian.png"
  ];
 diff --git a/src/ui/pages.ts b/src/ui/pages.ts
-index 21b4871..69b87c3 100644
+index 21b4871..1dd2775 100644
 --- a/src/ui/pages.ts
 +++ b/src/ui/pages.ts
+@@ -52,7 +52,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string) {
+       document.documentElement.dataset.theme = theme;
+     })();
+   </script>
+-  <link rel="stylesheet" href="/assets/app.css?v=87">
++  <link rel="stylesheet" href="/assets/app.css?v=90">
+ </head>
+ <body>
+   <div id="app">
 @@ -67,7 +67,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string) {
      </div>
      <noscript><p style="padding:16px;text-align:center">Website ini membutuhkan JavaScript aktif untuk menampilkan konten.</p></noscript>
@@ -154,12 +336,164 @@ index 21b4871..69b87c3 100644
  </body>
  </html>`;
  }
-@@ -96,7 +96,7 @@ export function adminShell(title = "Dashboard Admin") {
+@@ -92,11 +92,11 @@ export function adminShell(title = "Dashboard Admin") {
+       document.documentElement.dataset.theme = theme;
+     })();
+   </script>
+-  <link rel="stylesheet" href="/assets/app.css?v=87">
++  <link rel="stylesheet" href="/assets/app.css?v=90">
  </head>
  <body class="admin-body">
    <div id="admin"></div>
 -  <script src="/assets/admin.js?v=79"></script>
-+  <script src="/assets/admin.js?v=80"></script>
++  <script src="/assets/admin.js?v=85"></script>
  </body>
  </html>`;
  }
+diff --git a/tests/api.test.ts b/tests/api.test.ts
+index 6ec003e..ee6206a 100644
+--- a/tests/api.test.ts
++++ b/tests/api.test.ts
+@@ -2023,3 +2023,142 @@ describe("hapus berita milik sendiri (kepemilikan artikel)", () => {
+     expect(after.status).toBe(404);
+   });
+ });
++
++describe("hapus galeri milik sendiri (kepemilikan galeri)", () => {
++  const createdUserIds: number[] = [];
++  const createdGalleryIds: number[] = [];
++  let owner: { id: number; cookie: string; name: string };
++  let other: { id: number; cookie: string; name: string };
++
++  async function createEditor(username: string, name: string) {
++    const created = await json(await adminRequest("/users", jsonInit("POST", {
++      name,
++      username,
++      email: `${username}@test.local`,
++      password: "secret123",
++      role: "editor",
++      editorGroup: "humas",
++      majorId: 0
++    })));
++    createdUserIds.push(created.data.id);
++    return { id: created.data.id, cookie: `session=${testToken(created.data.id)}`, name };
++  }
++
++  function asUser(cookie: string, path: string, init: RequestInit = {}) {
++    return request(path, {
++      ...init,
++      headers: { Cookie: cookie, ...(init.headers || {}) }
++    });
++  }
++
++  async function editorGallery(cookie: string, title: string) {
++    const res = await asUser(cookie, "/galleries", {
++      ...jsonInit("POST", { title, category: "Kegiatan" }),
++      headers: { Cookie: cookie, "Content-Type": "application/json" }
++    });
++    const created = await json(res);
++    expect(res.status).toBe(201);
++    createdGalleryIds.push(created.data.id);
++    return created.data;
++  }
++
++  beforeAll(async () => {
++    await adminRequest("/editor-permissions", jsonInit("PUT", {
++      permissions: [],
++      groupPermissions: { humas: ["galleries"] }
++    }));
++    owner = await createEditor("pemilikgaleri", "Editor Pemilik Galeri");
++    other = await createEditor("editorlaingaleri", "Editor Lain Galeri");
++  });
++
++  afterAll(async () => {
++    for (const id of createdGalleryIds) await adminRequest(`/galleries/${id}`, { method: "DELETE" });
++    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
++    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
++  });
++
++  test("editor deletes their own gallery", async () => {
++    const gallery = await editorGallery(owner.cookie, "Album Milik Sendiri Untuk Dihapus");
++    expect(gallery.authorName).toBe(owner.name);
++
++    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
++    const body = await json(res);
++    expect(res.status).toBe(200);
++    expect(body.data.deleted).toBe(true);
++  });
++
++  test("editor cannot delete another editor's gallery", async () => {
++    const gallery = await editorGallery(other.cookie, "Album Editor Lain Tidak Boleh Dihapus");
++    expect(gallery.authorName).toBe(other.name);
++
++    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
++    const body = await json(res);
++    expect(res.status).toBe(403);
++    expect(body.error.message).toBe("Editor hanya dapat menghapus galeri yang diterbitkan sendiri");
++
++    const after = await adminRequest(`/galleries/${gallery.id}`);
++    expect(after.status).toBe(200);
++  });
++
++  test("editor cannot delete a gallery with no recorded publisher", async () => {
++    const gallery = await editorGallery(owner.cookie, "Album Tanpa Penerbit Tidak Boleh Dihapus Editor");
++    const { sqlite } = await import("../src/db/client");
++    sqlite.run("UPDATE galleries SET author_name = '' WHERE id = ?", [gallery.id]);
++
++    const res = await asUser(owner.cookie, `/galleries/${gallery.id}`, { method: "DELETE" });
++    const body = await json(res);
++    expect(res.status).toBe(403);
++    expect(body.error.message).toBe("Editor hanya dapat menghapus galeri yang diterbitkan sendiri");
++  });
++
++  test("admin deletes an editor's gallery", async () => {
++    const gallery = await editorGallery(owner.cookie, "Album Editor Dihapus Admin");
++
++    const res = await adminRequest(`/galleries/${gallery.id}`, { method: "DELETE" });
++    const body = await json(res);
++    expect(res.status).toBe(200);
++    expect(body.data.deleted).toBe(true);
++  });
++});
++
++describe("editor tidak dapat menambah program keahlian baru", () => {
++  const createdUserIds: number[] = [];
++  const createdMajorIds: number[] = [];
++
++  afterAll(async () => {
++    for (const id of createdMajorIds) await adminRequest(`/majors/${id}`, { method: "DELETE" });
++    for (const id of createdUserIds) await adminRequest(`/users/${id}`, { method: "DELETE" });
++    await adminRequest("/editor-permissions", jsonInit("PUT", { permissions: [], groupPermissions: {} }));
++  });
++
++  test("editor with majors permission is refused, admin can create", async () => {
++    await adminRequest("/editor-permissions", jsonInit("PUT", {
++      permissions: [],
++      groupPermissions: { humas: ["majors"] }
++    }));
++    const created = await json(await adminRequest("/users", jsonInit("POST", {
++      name: "Editor Uji Tambah Jurusan",
++      username: "editorujitambahjurusan",
++      email: "editorujitambahjurusan@test.local",
++      password: "secret123",
++      role: "editor",
++      editorGroup: "humas",
++      majorId: 0
++    })));
++    createdUserIds.push(created.data.id);
++    const cookie = `session=${testToken(created.data.id)}`;
++
++    const res = await request("/majors", {
++      ...jsonInit("POST", { name: "Jurusan Uji Editor Tidak Boleh" }),
++      headers: { Cookie: cookie, "Content-Type": "application/json" }
++    });
++    const body = await json(res);
++    expect(res.status).toBe(403);
++    expect(body.error.message).toBe("Editor tidak dapat menambah program keahlian baru.");
++
++    const adminRes = await adminRequest("/majors", jsonInit("POST", { name: "Jurusan Uji Admin Boleh" }));
++    const adminBody = await json(adminRes);
++    expect(adminRes.status).toBe(201);
++    createdMajorIds.push(adminBody.data.id);
++  });
++});
