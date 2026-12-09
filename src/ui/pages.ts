@@ -15,12 +15,17 @@ function requestPath(requestUrl?: string) {
   }
 }
 
-export function appShell(title = "Website Sekolah", requestUrl?: string) {
+function escapeAttr(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: { description?: string; image?: string; type?: string }) {
   const origin = requestOrigin(requestUrl);
-  const description = "Website resmi SMK Negeri Pasirian sebagai pusat informasi sekolah.";
+  const description = escapeAttr(meta?.description || "Website resmi SMK Negeri Pasirian sebagai pusat informasi sekolah.");
   const logoPath = "/Logo_SMKNPasirian.png";
   const pageUrl = `${origin}${requestPath(requestUrl)}`;
-  const ogImage = `${origin}${logoPath}`;
+  const ogImage = meta?.image ? escapeAttr(new URL(meta.image, origin).toString()) : `${origin}${logoPath}`;
+  title = escapeAttr(title);
   return `<!doctype html>
 <html lang="id">
 <head>
@@ -29,14 +34,13 @@ export function appShell(title = "Website Sekolah", requestUrl?: string) {
   <title>${title}</title>
   <meta name="description" content="${description}">
   <meta name="theme-color" content="#3f3d99">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="${meta?.type || "website"}">
   <meta property="og:site_name" content="SMK Negeri Pasirian">
   <meta property="og:title" content="${title}">
   <meta property="og:description" content="${description}">
   <meta property="og:url" content="${pageUrl}">
   <meta property="og:image" content="${ogImage}">
-  <meta property="og:image:type" content="image/png">
-  <meta property="og:image:alt" content="Logo SMK Negeri Pasirian">
+  <meta property="og:image:alt" content="${title}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${title}">
   <meta name="twitter:description" content="${description}">
@@ -96,7 +100,7 @@ export function adminShell(title = "Dashboard Admin") {
 </head>
 <body class="admin-body">
   <div id="admin"></div>
-  <script src="/assets/admin.js?v=85"></script>
+  <script src="/assets/admin.js?v=86"></script>
 </body>
 </html>`;
 }

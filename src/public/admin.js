@@ -1181,7 +1181,7 @@ async function overview() {
     ${editorHead}
     <div class="toolbar ${isEditor ? "editor-home-toolbar" : ""}"><div><h1>Dashboard</h1><p>${greeting}</p></div><a class="btn secondary" href="/" target="_blank">Lihat Website</a></div>
     <div class="grid four ${isEditor ? "editor-stat-grid" : ""}">
-      ${visibleStats.map(([key, value]) => `<div class="card"><h3>${esc(value)}</h3><p>${esc(statsLabels[key] || resources[key]?.title || key)}</p></div>`).join("")}
+      ${(isEditor && window.matchMedia("(max-width: 860px)").matches ? visibleStats.slice(0, 3) : visibleStats).map(([key, value]) => `<div class="card"><h3>${esc(value)}</h3><p>${esc(statsLabels[key] || resources[key]?.title || key)}</p></div>`).join("")}
     </div>
     <div class="card attention-card ${isEditor ? "editor-attention" : ""}">
       <h2>Perlu Perhatian</h2>
@@ -1331,6 +1331,15 @@ async function dashboardBlocks(stats) {
         }
       }
     }
+  }
+
+  // Mobile editor: struktur blok sama untuk semua kelompok — Draf Saya,
+  // Draf Kelompok Saya, lalu Album Terbaru. Blok khusus kelompok hanya
+  // tampil di desktop; izin fitur tiap kelompok tidak berubah.
+  if (isEditor && window.matchMedia("(max-width: 860px)").matches) {
+    const albums = await albumBlock();
+    if (albums) blocks.push(albums);
+    return blocks.join("");
   }
 
   // Waka Humas (untuk admin: antrean terbit global).
