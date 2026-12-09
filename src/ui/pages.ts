@@ -71,7 +71,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
     </div>
     <noscript><p style="padding:16px;text-align:center">Website ini membutuhkan JavaScript aktif untuk menampilkan konten.</p></noscript>
   </div>
-  <script src="/assets/app.js?v=87"></script>
+  <script src="/assets/app.js?v=88"></script>
 </body>
 </html>`;
 }

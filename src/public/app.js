@@ -3016,6 +3016,7 @@ async function articlePage(slug) {
     return layout(`<main>${pageHero("Berita Tidak Ditemukan", "Artikel ini tidak tersedia atau belum diterbitkan.")}
       <section><div class="container"><p class="empty">Silakan kembali ke daftar berita.</p><a class="btn" href="/berita">Semua Berita</a></div></section></main>`, data);
   }
+  document.title = `${article.title} | SMK Negeri Pasirian`;
   const cover = validImageUrl(article.coverUrl) || "";
   const isSerambi = String(article.rubric || "") === "serambi";
   const hero = isSerambi
@@ -3544,7 +3545,7 @@ async function render() {
     }
     const pageTitles = { "/": "Beranda", "/ppdb": "PPDB", "/profil": "Profil Sekolah", "/program-keahlian": "Program Keahlian", "/guru-tendik": "Guru & Tendik", "/siswa": "Portal Siswa", "/galeri": "Galeri", "/agenda": "Agenda", "/pengumuman": "Pengumuman", "/unduhan": "Unduhan", "/berita": "Berita", "/serambi": "Serambi Guru", "/kontak": "Kontak", "/pengaduan": "Pengaduan" };
     const titleKey = Object.keys(pageTitles).find((key) => key !== "/" && path.startsWith(key)) || "/";
-    document.title = `${pageTitles[titleKey]} | SMK Negeri Pasirian`;
+    if (!/^\/(berita|serambi)\/.+/.test(path)) document.title = `${pageTitles[titleKey]} | SMK Negeri Pasirian`;
     setupHeroCarousel();
     setupNavGroups();
     setupMobileNavigation();
