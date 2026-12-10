@@ -684,6 +684,19 @@ img { max-width: 100%; display: block; }
 .btn.read-more:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(63, 61, 153, .35); }
 .btn.read-more .read-more-arrow { transition: transform .18s ease; }
 .btn.read-more:hover .read-more-arrow { transform: translateX(4px); }
+.share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0; }
+.share-label { font-weight: 750; color: var(--muted); }
+.share-btn {
+  display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface, #fff); color: var(--brand);
+  font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.share-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15, 23, 42, .12); }
+.share-wa { background: #25d366; border-color: transparent; color: #fff; }
+.share-tg { background: #229ed9; border-color: transparent; color: #fff; }
+.share-x { background: #000; border-color: transparent; color: #fff; }
+.share-threads { background: #111; border-color: transparent; color: #fff; }
 .btn.danger { background: var(--danger); color: #fff; }
 
 section { padding: 58px 0; }

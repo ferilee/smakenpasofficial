@@ -3027,7 +3027,9 @@ async function articlePage(slug) {
     <section><div class="container article-container">
       ${isSerambi ? `<p class="article-byline">Ditulis oleh ${esc(article.authorName || "-")}</p>` : ""}
       ${cover ? `<img class="article-cover" src="${esc(cover)}" alt="${esc(article.title)}">` : ""}
+      ${shareBar(article, cover)}
       <article class="prose markdown-content article-body">${renderMarkdownBlock(article.content || "")}</article>
+      ${shareBar(article, cover)}
       ${isSerambi ? `<hr class="article-divider"><p class="article-disclaimer">Tulisan ini adalah pandangan pribadi penulis, bukan pernyataan resmi SMK Negeri Pasirian.</p>` : ""}
       <div class="reaction-bar" data-reactions data-slug="${esc(article.slug)}">
         <p class="reaction-title">Berikan reaksimu untuk berita ini</p>
@@ -3052,6 +3054,48 @@ async function articlePage(slug) {
       <p class="article-back"><a class="btn ghost" href="/berita">&larr; Semua Berita</a></p>
     </div></section>
   </main>`, data);
+}
+
+// Tombol bagikan berita/serambi. Instagram tidak menyediakan bagikan
+// tautan dari website, jadi diganti Salin Tautan dan Unduh Sampul.
+function shareBar(article, cover) {
+  const url = location.href;
+  const text = `${article.title} — SMK Negeri Pasirian`;
+  const e = encodeURIComponent;
+  const links = [
+    ["WhatsApp", `https://wa.me/?text=${e(`${text}\n${url}`)}`, "share-wa"],
+    ["Telegram", `https://t.me/share/url?url=${e(url)}&text=${e(text)}`, "share-tg"],
+    ["X", `https://twitter.com/intent/tweet?text=${e(text)}&url=${e(url)}`, "share-x"],
+    ["Threads", `https://www.threads.net/intent/post?text=${e(`${text}\n${url}`)}`, "share-threads"]
+  ];
+  return `<div class="share-bar" data-share data-share-title="${esc(article.title)}">
+    <span class="share-label">Bagikan:</span>
+    ${links.map(([label, href, cls]) => `<a class="share-btn ${cls}" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`).join("")}
+    <button type="button" class="share-btn share-copy" data-share-copy>Salin Tautan</button>
+    ${cover ? `<a class="share-btn share-download" href="${esc(cover)}" download target="_blank" rel="noopener">Unduh Sampul</a>` : ""}
+    <button type="button" class="share-btn share-native" data-share-native hidden>Bagikan…</button>
+  </div>`;
+}
+
+function setupShareButtons() {
+  document.querySelectorAll("[data-share]").forEach((bar) => {
+    const title = bar.dataset.shareTitle || document.title;
+    const copyBtn = bar.querySelector("[data-share-copy]");
+    copyBtn?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        copyBtn.textContent = "Tautan Tersalin";
+        setTimeout(() => { copyBtn.textContent = "Salin Tautan"; }, 2000);
+      } catch { copyBtn.textContent = "Gagal Menyalin"; }
+    });
+    const nativeBtn = bar.querySelector("[data-share-native]");
+    if (nativeBtn && navigator.share) {
+      nativeBtn.hidden = false;
+      nativeBtn.addEventListener("click", () => {
+        navigator.share({ title, text: `${title} — SMK Negeri Pasirian`, url: location.href }).catch(() => {});
+      });
+    }
+  });
 }
 
 const REACTION_KINDS = [
@@ -3557,6 +3601,7 @@ async function render() {
     setupTestimonialCarousel();
     setupManagementModal();
     setupAnnouncementModal();
+    setupShareButtons();
     setupReactions();
     setupComments();
     setupAuthUi();
