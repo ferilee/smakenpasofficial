@@ -2977,7 +2977,7 @@ function newsCard(item, variant = "") {
       <span class="badge">${esc(dateId(item.date))}</span>${item.category ? ` <span class="badge">${esc(item.category)}</span>` : ""}
       <h3>${esc(item.title || "Berita Sekolah")}</h3>
       <p>${esc(item.excerpt || excerptFromContent(item.content) || "Informasi terbaru dari sekolah.")}</p>
-      <a class="btn ghost" href="${esc(href)}"${targetAttrs}>Baca Berita</a>
+      <a class="btn read-more" href="${esc(href)}"${targetAttrs}>Baca Berita <span class="read-more-arrow" aria-hidden="true">→</span></a>
     </div>
   </article>`;
 }
@@ -3243,7 +3243,7 @@ function serambiCard(article) {
       <h3>${esc(article.title || "Tulisan Serambi Guru")}</h3>
       <p class="news-card-byline">oleh ${esc(article.authorName || "-")}</p>
       <p>${esc(article.excerpt || excerptFromContent(article.content) || "Tulisan terbaru dari guru SMKN Pasirian.")}</p>
-      <a class="btn ghost" href="${esc(href)}">Baca Tulisan</a>
+      <a class="btn read-more" href="${esc(href)}">Baca Tulisan <span class="read-more-arrow" aria-hidden="true">→</span></a>
     </div>
   </article>`;
 }

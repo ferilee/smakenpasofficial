@@ -2409,7 +2409,7 @@ function setupMarkdownEditors(scope = document) {
   });
 }
 
-function wireImageUploadField({ input, initialValue = "", title, description, successText, emptyText = "Belum ada file yang dipilih." }) {
+function wireImageUploadField({ input, initialValue = "", title, description, successText, emptyText = "Belum ada file yang dipilih.", coverGuard = false }) {
   const field = input?.closest(".field");
   if (!field || field.querySelector("[data-inline-upload]")) return;
   field.insertAdjacentHTML("beforeend", `
@@ -2440,6 +2440,14 @@ function wireImageUploadField({ input, initialValue = "", title, description, su
       notify("Pilih file gambar terlebih dahulu.", "warning");
       return;
     }
+    // Sampul berita menjadi og:image; WhatsApp sering menolak pratinjau
+    // untuk WebP atau gambar di atas 300 KB, jadi tolak sebelum unggah.
+    if (coverGuard && (file.type === "image/webp" || /\.webp$/i.test(file.name) || file.size > 300 * 1024)) {
+      const pesan = "Cover WebP/lebih dari 300 KB sering tidak muncul di pratinjau WhatsApp. Ganti dengan JPG/PNG maksimal 300 KB.";
+      if (status) status.textContent = pesan;
+      notify(pesan, "warning");
+      return;
+    }
     const payload = new FormData();
     payload.append("file", file);
     uploadButton.disabled = true;
@@ -2466,7 +2474,7 @@ function wireImageUploadField({ input, initialValue = "", title, description, su
   });
 }
 
-function wireKnownImageUploadFields(form, data = {}) {
+function wireKnownImageUploadFields(form, data = {}, { coverGuard = false } = {}) {
   Object.entries(imageUploadFieldConfig).forEach(([fieldName, config]) => {
     const input = form.querySelector(`input[name="${fieldName}"]`);
     if (!input) return;
@@ -2474,8 +2482,11 @@ function wireKnownImageUploadFields(form, data = {}) {
       input,
       initialValue: String(data?.[fieldName] || input.value || "").trim(),
       title: config.title,
-      description: config.description,
-      successText: config.successText
+      description: coverGuard && fieldName === "coverUrl"
+        ? "Untuk pratinjau WhatsApp, pakai JPG/PNG maksimal 300 KB, idealnya 1200×630."
+        : config.description,
+      successText: config.successText,
+      coverGuard: coverGuard && fieldName === "coverUrl"
     });
   });
 }
@@ -2491,7 +2502,7 @@ function openForm(key, item = {}) {
   document.querySelector("#close").addEventListener("click", () => modal.classList.remove("open"));
   const form = document.querySelector("#resource-form");
   setupMarkdownEditors(form);
-  wireKnownImageUploadFields(form, item);
+  wireKnownImageUploadFields(form, item, { coverGuard: key === "articles" });
   if (key === "articles") {
     const titleInput = form.querySelector('[name="title"]');
     const slugInput = form.querySelector('[name="slug"]');

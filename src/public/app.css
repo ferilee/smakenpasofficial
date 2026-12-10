@@ -674,6 +674,16 @@ img { max-width: 100%; display: block; }
 }
 .btn.secondary { background: white; color: var(--brand); border-color: var(--line); }
 .btn.ghost { background: transparent; color: var(--brand); border-color: var(--line); }
+.btn.read-more {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(135deg, #3f3d99, #1d4ed8);
+  color: #fff; border-color: transparent; text-align: center;
+  box-shadow: 0 6px 16px rgba(63, 61, 153, .25);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.btn.read-more:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(63, 61, 153, .35); }
+.btn.read-more .read-more-arrow { transition: transform .18s ease; }
+.btn.read-more:hover .read-more-arrow { transform: translateX(4px); }
 .btn.danger { background: var(--danger); color: #fff; }
 
 section { padding: 58px 0; }
