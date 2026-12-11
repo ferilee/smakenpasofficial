@@ -1022,7 +1022,7 @@ function editorMobileNav() {
   const wanted = editorMobileNavItems[currentAdminUser.editorGroup] || ["articles", "galleries", "studentInfos"];
   const pages = ["overview", ...wanted.filter((page) => canAccessAdminPage(page))].slice(0, 4);
   const middle = add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : "";
-  const half = Math.ceil(buttons.length / 2);
+  const half = Math.ceil(pages.length / 2);
   const parts = pages.map((page) => {
     const [label, paths] = editorMobileNavLabels[page];
     return `<button type="button" data-mobile-nav="${page}">${icon(paths)}<span>${label}</span></button>`;
