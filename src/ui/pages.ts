@@ -52,7 +52,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
     (() => {
       const key = "websmakenpas-theme";
       const saved = localStorage.getItem(key);
-      const theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const theme = saved === "dark" || saved === "light" ? saved : "light";
       document.documentElement.dataset.theme = theme;
     })();
   </script>
@@ -71,7 +71,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
     </div>
     <noscript><p style="padding:16px;text-align:center">Website ini membutuhkan JavaScript aktif untuk menampilkan konten.</p></noscript>
   </div>
-  <script src="/assets/app.js?v=90"></script>
+  <script src="/assets/app.js?v=91"></script>
 </body>
 </html>`;
 }
@@ -92,7 +92,7 @@ export function adminShell(title = "Dashboard Admin") {
     (() => {
       const key = "websmakenpas-theme";
       const saved = localStorage.getItem(key);
-      const theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const theme = saved === "dark" || saved === "light" ? saved : "light";
       document.documentElement.dataset.theme = theme;
     })();
   </script>
@@ -100,7 +100,7 @@ export function adminShell(title = "Dashboard Admin") {
 </head>
 <body class="admin-body">
   <div id="admin"></div>
-  <script src="/assets/admin.js?v=92"></script>
+  <script src="/assets/admin.js?v=93"></script>
 </body>
 </html>`;
 }

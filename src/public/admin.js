@@ -310,7 +310,7 @@ function sanitizeFormerPrincipals(items) {
 function getPreferredTheme() {
   const saved = localStorage.getItem(themeStorageKey);
   if (saved === "dark" || saved === "light") return saved;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return "light";
 }
 
 function applyTheme(theme) {
@@ -996,12 +996,12 @@ function editorPrimaryAddPage() {
 // tetap bisa dibuka lewat avatar di topbar.
 const editorMobileNavItems = {
   humas: ["articles", "galleries", "studentInfos"],
-  kurikulum: ["majors", "agendas", "studentInfos"],
+  kurikulum: ["agendas", "announcements", "studentInfos"],
   kesiswaan: ["studentAnnouncements", "studentInfos", "studentAgendas"],
-  sarpras: ["galleries", "facilities", "upload"],
+  sarpras: ["facilities", "articles", "upload"],
   konsentrasi: ["majors", "galleries", "studentInfos"],
   tu: ["studentAnnouncements", "studentServices", "downloads"],
-  penulis: ["articles", "upload", "studentInfos"]
+  penulis: ["articles", "upload", "menu"]
 };
 const editorMobileNavLabels = {
   overview: ["Beranda", '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>'],
@@ -1016,7 +1016,8 @@ const editorMobileNavLabels = {
   agendas: ["Agenda", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
   facilities: ["Fasilitas", '<path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6"/>'],
   upload: ["Upload", '<path d="M12 15V3M6 9l6-6 6 6M4 21h16"/>'],
-  studentServices: ["Layanan", '<path d="M4 7h16M4 12h16M4 17h10"/>']
+  studentServices: ["Layanan", '<path d="M4 7h16M4 12h16M4 17h10"/>'],
+  menu: ["Menu", '<path d="M4 6h16M4 12h16M4 18h16"/>']
 };
 
 function editorMobileNav() {
@@ -1024,13 +1025,13 @@ function editorMobileNav() {
   const add = editorPrimaryAddPage();
   const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   const wanted = editorMobileNavItems[currentAdminUser.editorGroup] || ["articles", "galleries", "studentInfos"];
-  const pages = ["overview", ...wanted.filter((page) => canAccessAdminPage(page))].slice(0, 4);
+  const pages = ["overview", ...wanted.filter((page) => page === "menu" || canAccessAdminPage(page))].slice(0, 4);
   const middle = add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : "";
   const half = Math.ceil(pages.length / 2);
   const parts = pages.map((page) => {
     const [baseLabel, paths] = editorMobileNavLabels[page];
     const label = page === "articles" && currentAdminUser.editorGroup === "penulis" ? "Serambi" : baseLabel;
-    return `<button type="button" data-mobile-nav="${page}">${icon(paths)}<span>${label}</span></button>`;
+    return page === "menu" ? `<button type="button" data-mobile-nav-menu>${icon(paths)}<span>${label}</span></button>` : `<button type="button" data-mobile-nav="${page}">${icon(paths)}<span>${label}</span></button>`;
   });
   return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
     ${parts.slice(0, half).join("")}
@@ -1052,6 +1053,7 @@ function setupEditorMobileNav() {
     gotoAdminAdd(event.currentTarget.dataset.mobileAdd);
   });
   document.querySelector("[data-mobile-menu]")?.addEventListener("click", openAdminDrawer);
+  document.querySelector("[data-mobile-nav-menu]")?.addEventListener("click", openAdminDrawer);
 }
 
 async function dashboardView() {
