@@ -1001,7 +1001,7 @@ const editorMobileNavItems = {
   sarpras: ["galleries", "facilities", "upload"],
   konsentrasi: ["majors", "galleries", "studentInfos"],
   tu: ["studentAnnouncements", "studentServices", "downloads"],
-  penulis: ["articles", "studentInfos"]
+  penulis: ["articles", "upload", "studentInfos"]
 };
 const editorMobileNavLabels = {
   overview: ["Beranda", '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>'],
