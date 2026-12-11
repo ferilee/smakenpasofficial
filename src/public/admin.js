@@ -981,7 +981,7 @@ async function updateMenuBadges() {
 
 function editorPrimaryAddPage() {
   const candidates = [
-    ["articles", "Tulis Berita"],
+    ["articles", currentAdminUser?.editorGroup === "penulis" ? "Tulis Serambi" : "Tulis Berita"],
     ["announcements", "Tambah Pengumuman"],
     ["studentAnnouncements", "Tambah Pengumuman Siswa"],
     ["agendas", "Tambah Agenda"],
@@ -996,23 +996,27 @@ function editorPrimaryAddPage() {
 // tetap bisa dibuka lewat avatar di topbar.
 const editorMobileNavItems = {
   humas: ["articles", "galleries", "studentInfos"],
-  kurikulum: ["majors", "announcements", "studentInfos"],
+  kurikulum: ["majors", "agendas", "studentInfos"],
   kesiswaan: ["studentAnnouncements", "studentInfos", "studentAgendas"],
-  sarpras: ["galleries", "announcements", "studentInfos"],
+  sarpras: ["galleries", "facilities", "upload"],
   konsentrasi: ["majors", "galleries", "studentInfos"],
-  tu: ["studentAnnouncements", "studentInfos", "downloads"],
+  tu: ["studentAnnouncements", "studentServices", "downloads"],
   penulis: ["articles", "studentInfos"]
 };
 const editorMobileNavLabels = {
   overview: ["Beranda", '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>'],
   articles: ["Berita", '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>'],
   galleries: ["Galeri", '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/>'],
-  studentInfos: ["Info Siswa", '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>'],
-  majors: ["Program Keahlian", '<path d="M3 5h18M3 12h18M3 19h18"/>'],
+  studentInfos: ["Info", '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>'],
+  majors: ["Jurusan", '<path d="M3 5h18M3 12h18M3 19h18"/>'],
   announcements: ["Pengumuman", '<path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/>'],
-  studentAnnouncements: ["Pengumuman Siswa", '<path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/>'],
+  studentAnnouncements: ["Pengumuman", '<path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/>'],
   studentAgendas: ["Agenda", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
-  downloads: ["Unduhan", '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>']
+  downloads: ["Unduhan", '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>'],
+  agendas: ["Agenda", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
+  facilities: ["Fasilitas", '<path d="M4 21V7l8-4 8 4v14M9 21v-6h6v6"/>'],
+  upload: ["Upload", '<path d="M12 15V3M6 9l6-6 6 6M4 21h16"/>'],
+  studentServices: ["Layanan", '<path d="M4 7h16M4 12h16M4 17h10"/>']
 };
 
 function editorMobileNav() {
@@ -1024,7 +1028,8 @@ function editorMobileNav() {
   const middle = add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : "";
   const half = Math.ceil(pages.length / 2);
   const parts = pages.map((page) => {
-    const [label, paths] = editorMobileNavLabels[page];
+    const [baseLabel, paths] = editorMobileNavLabels[page];
+    const label = page === "articles" && currentAdminUser.editorGroup === "penulis" ? "Serambi" : baseLabel;
     return `<button type="button" data-mobile-nav="${page}">${icon(paths)}<span>${label}</span></button>`;
   });
   return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
@@ -1183,7 +1188,7 @@ async function overview() {
     currentAdminUser?.permissions?.includes(statPermissionKey[key] || key)
   ));
   const shortcuts = [
-    ["articles", "Tulis Berita"],
+    ["articles", currentAdminUser?.editorGroup === "penulis" ? "Tulis Serambi" : "Tulis Berita"],
     ["announcements", "Tambah Pengumuman"],
     ["agendas", "Tambah Agenda"],
     ["galleries", "Tambah Galeri"],
