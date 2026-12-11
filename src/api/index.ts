@@ -862,8 +862,9 @@ export function apiRoutes() {
 
   app.post("/users", requireAdmin, async (c) => {
     const body = await c.req.json<Record<string, unknown>>();
-    const password = String(body.password || "");
-    if (!password) return c.json(fail("Password wajib diisi."), 400);
+    // Editor masuk dengan Google; password kosong diisi acak oleh server
+    // dan tidak pernah ditampilkan, jadi tidak ada password awal yang beredar.
+    const password = String(body.password || "") || randomBytes(32).toString("hex");
     const role = normalizeRole(body.role);
     const editorGroup = normalizeEditorGroup(body.editorGroup);
     if (role === "editor" && editorGroup === "penulis" && !isPenulisEmailAllowed(body.email)) {
@@ -871,7 +872,7 @@ export function apiRoutes() {
     }
     const [row] = await db.insert(users).values({
       name: String(body.name || ""),
-      username: String(body.username || ""),
+      username: String(body.username || "").trim() || String(body.email || "").split("@")[0],
       email: String(body.email || ""),
       password: await hashPassword(password),
       role,

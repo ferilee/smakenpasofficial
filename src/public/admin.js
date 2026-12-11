@@ -624,6 +624,9 @@ function formFields(config, item = {}) {
     if (field === "profileCtaLabel") {
       return `<div class="field"><label>${fieldLabel(field)}</label><input name="${field}" value="${value}" placeholder="Lihat Album Foto/Video"></div>`;
     }
+    if (field === "password") {
+      return `<div class="field"><label>${fieldLabel(field)}</label><input type="password" name="${field}" value=""><p class="hint">Boleh dikosongkan untuk editor yang masuk dengan Google; server mengisinya acak. Username kosong diambil dari email.</p></div>`;
+    }
     if (field === "role") {
       const selected = String(item[field] || "admin");
       const groupSelected = String(item.editorGroup || "");
