@@ -991,16 +991,46 @@ function editorPrimaryAddPage() {
   return candidates.find(([page]) => canAccessAdminPage(page)) || null;
 }
 
+// Bottom navigation mobile mengikuti cakupan izin tiap kelompok editor.
+// Hanya halaman yang bisa dibuka peran itu yang tampil; menu lengkap
+// tetap bisa dibuka lewat avatar di topbar.
+const editorMobileNavItems = {
+  humas: ["articles", "galleries", "studentInfos"],
+  kurikulum: ["majors", "announcements", "studentInfos"],
+  kesiswaan: ["studentAnnouncements", "studentInfos", "studentAgendas"],
+  sarpras: ["galleries", "announcements", "studentInfos"],
+  konsentrasi: ["majors", "galleries", "studentInfos"],
+  tu: ["studentAnnouncements", "studentInfos", "downloads"],
+  penulis: ["articles", "studentInfos"]
+};
+const editorMobileNavLabels = {
+  overview: ["Beranda", '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>'],
+  articles: ["Berita", '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>'],
+  galleries: ["Galeri", '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/>'],
+  studentInfos: ["Info Siswa", '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>'],
+  majors: ["Program Keahlian", '<path d="M3 5h18M3 12h18M3 19h18"/>'],
+  announcements: ["Pengumuman", '<path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/>'],
+  studentAnnouncements: ["Pengumuman Siswa", '<path d="M4 5h16v11H4z"/><path d="M8 20h8M12 16v4"/>'],
+  studentAgendas: ["Agenda", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
+  downloads: ["Unduhan", '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>']
+};
+
 function editorMobileNav() {
   if (currentAdminUser?.role !== "editor") return "";
   const add = editorPrimaryAddPage();
   const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+  const wanted = editorMobileNavItems[currentAdminUser.editorGroup] || ["articles", "galleries", "studentInfos"];
+  const pages = ["overview", ...wanted.filter((page) => canAccessAdminPage(page))].slice(0, 4);
+  const middle = add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : "";
+  const half = Math.ceil(buttons.length / 2);
+  const parts = pages.map((page) => {
+    const [label, paths] = editorMobileNavLabels[page];
+    return `<button type="button" data-mobile-nav="${page}">${icon(paths)}<span>${label}</span></button>`;
+  });
   return `<nav class="editor-mobile-nav" aria-label="Navigasi editor">
-    <button type="button" data-mobile-nav="overview">${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h5v-6h4v6h5v-9.5"/>')}<span>Beranda</span></button>
-    <button type="button" data-mobile-nav="galleries">${icon('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/>')}<span>Galeri</span></button>
-    ${add ? `<button type="button" class="editor-mobile-add" data-mobile-add="${add[0]}" aria-label="${esc(add[1])}"><span aria-hidden="true">+</span></button>` : ""}
-    <button type="button" data-mobile-nav="studentInfos">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>')}<span>Info Siswa</span></button>
-    <button type="button" data-mobile-nav="articles">${icon('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h4"/>')}<span>Berita</span></button>
+    ${parts.slice(0, half).join("")}
+    ${middle}
+    ${parts.slice(half).join("")}
   </nav>`;
 }
 
