@@ -958,6 +958,48 @@ describe("editor groups, draft-only writes, and major scoping", () => {
     expect(edited.data.updatedBy).toBe("Editor editorhumas");
   });
 
+  test("admin and humas can set the public author, other editors cannot", async () => {
+    const humas = await createEditor("editorhumaspenulis", "humas");
+    const created = await json(await asUserJson(humas.cookie, "/articles", "POST", {
+      title: "Berita Kiriman Ketua Jurusan",
+      content: "Ditulis ketua jurusan, dimasukkan humas.",
+      authorName: "  Zada Wildaningrum Mustika Ratri  "
+    }));
+    createdArticleIds.push(created.data.id);
+    expect(created.data.authorName).toBe("Zada Wildaningrum Mustika Ratri");
+    expect(created.data.updatedBy).toBe("Editor editorhumaspenulis");
+
+    const renamed = await json(await asUserJson(humas.cookie, `/articles/${created.data.id}`, "PUT", {
+      title: "Berita Kiriman Ketua Jurusan",
+      content: "Ditulis ketua jurusan, dimasukkan humas.",
+      authorName: "Penulis Asli"
+    }));
+    expect(renamed.data.authorName).toBe("Penulis Asli");
+
+    const kurikulum = await createEditor("editorkurikulumpenulis", "kurikulum");
+    const spoofed = await json(await asUserJson(kurikulum.cookie, "/articles", "POST", {
+      title: "Berita Editor Kurikulum",
+      content: "Penulis tidak boleh dipalsukan.",
+      authorName: "Nama Orang Lain"
+    }));
+    createdArticleIds.push(spoofed.data.id);
+    expect(spoofed.data.authorName).toBe("Editor editorkurikulumpenulis");
+
+    const unchanged = await json(await asUserJson(kurikulum.cookie, `/articles/${spoofed.data.id}`, "PUT", {
+      title: "Berita Editor Kurikulum",
+      content: "Penulis tetap tidak berubah.",
+      authorName: "Nama Orang Lain"
+    }));
+    expect(unchanged.data.authorName).toBe("Editor editorkurikulumpenulis");
+
+    const adminSet = await json(await adminRequest(`/articles/${spoofed.data.id}`, jsonInit("PUT", {
+      title: "Berita Editor Kurikulum",
+      content: "Admin menetapkan penulis asli.",
+      authorName: "Penulis Dari Admin"
+    })));
+    expect(adminSet.data.authorName).toBe("Penulis Dari Admin");
+  });
+
   test("stats draft counts follow editor permissions and editor directory stays minimal", async () => {
     const humas = await createEditor("editorhumas3", "humas");
     const humasStats = await json(await asUser(humas.cookie, "/stats"));

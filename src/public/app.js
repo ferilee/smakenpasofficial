@@ -2964,6 +2964,10 @@ async function siswaAgendaPage() {
   </main>`, data);
 }
 
+function articleAuthorName(value) {
+  return String(value || "").trim() || "Redaksi SMKN Pasirian";
+}
+
 function newsCard(item, variant = "") {
   const image = item.image || "/Logo_SMKNPasirian.png";
   const href = item.link || "#";
@@ -2976,6 +2980,7 @@ function newsCard(item, variant = "") {
     <div class="news-card-body">
       <span class="badge">${esc(dateId(item.date))}</span>${item.category ? ` <span class="badge">${esc(item.category)}</span>` : ""}
       <h3>${esc(item.title || "Berita Sekolah")}</h3>
+      <p class="news-card-byline">oleh ${esc(articleAuthorName(item.authorName))}</p>
       <p>${esc(item.excerpt || excerptFromContent(item.content) || "Informasi terbaru dari sekolah.")}</p>
       <a class="btn read-more" href="${esc(href)}"${targetAttrs}>Baca Berita <span class="read-more-arrow" aria-hidden="true">→</span></a>
     </div>
@@ -2985,6 +2990,7 @@ function newsCard(item, variant = "") {
 function localArticleCardItem(article) {
   return {
     category: article.category || "",
+    authorName: article.authorName || "",
     title: article.title,
     date: article.publishedAt,
     excerpt: article.excerpt || "",
@@ -3019,13 +3025,13 @@ async function articlePage(slug) {
   document.title = `${article.title} | SMK Negeri Pasirian`;
   const cover = validImageUrl(article.coverUrl) || "";
   const isSerambi = String(article.rubric || "") === "serambi";
+  const authorName = articleAuthorName(article.authorName);
   const hero = isSerambi
-    ? `<section class="page-hero"><div class="container"><span class="badge serambi-badge">Serambi Guru</span><h1>${article.title}</h1><p>Serambi Guru · ${dateId(article.publishedAt)}</p></div></section>`
-    : pageHero(article.title, `${article.category ? `${article.category} · ` : "Berita Sekolah · "}${dateId(article.publishedAt)}`);
+    ? `<section class="page-hero"><div class="container"><span class="badge serambi-badge">Serambi Guru</span><h1>${esc(article.title)}</h1><p>Serambi Guru · ${dateId(article.publishedAt)} · Ditulis oleh ${esc(authorName)}</p></div></section>`
+    : pageHero(esc(article.title), `${esc(article.category || "Berita Sekolah")} · ${dateId(article.publishedAt)} · Ditulis oleh ${esc(authorName)}`);
   return layout(`<main>
     ${hero}
     <section><div class="container article-container">
-      ${isSerambi ? `<p class="article-byline">Ditulis oleh ${esc(article.authorName || "-")}</p>` : ""}
       ${cover ? `<img class="article-cover" src="${esc(cover)}" alt="${esc(article.title)}">` : ""}
       ${shareBar(article, cover)}
       <article class="prose markdown-content article-body">${renderMarkdownBlock(article.content || "")}</article>
@@ -3260,10 +3266,10 @@ async function beritaPage() {
                 </div>
                 <span class="badge">${archiveSource.length} berita</span>
               </div>
-              <button class="btn ghost agenda-past-toggle" type="button" data-news-archive-toggle aria-expanded="false" aria-controls="news-archive-list">
-                Tampilkan arsip berita
+              <button class="btn ghost agenda-past-toggle" type="button" data-news-archive-toggle aria-expanded="true" aria-controls="news-archive-list">
+                Sembunyikan arsip berita
               </button>
-              <div class="news-archive-list" id="news-archive-list" data-news-archive-list hidden>
+              <div class="news-archive-list" id="news-archive-list" data-news-archive-list>
                 ${archiveSource.length ? archiveSource.map((item) => newsCard(item, "compact")).join("") : '<p class="empty">Belum ada arsip berita.</p>'}
               </div>
               <a class="btn" href="${esc(wordpressUrl)}" target="_blank" rel="noopener noreferrer">Buka Blog Sekolah</a>
@@ -3285,7 +3291,7 @@ function serambiCard(article) {
     <div class="news-card-body">
       <span class="badge">${esc(dateId(article.publishedAt || article.createdAt))}</span>
       <h3>${esc(article.title || "Tulisan Serambi Guru")}</h3>
-      <p class="news-card-byline">oleh ${esc(article.authorName || "-")}</p>
+      <p class="news-card-byline">oleh ${esc(articleAuthorName(article.authorName))}</p>
       <p>${esc(article.excerpt || excerptFromContent(article.content) || "Tulisan terbaru dari guru SMKN Pasirian.")}</p>
       <a class="btn read-more" href="${esc(href)}">Baca Tulisan <span class="read-more-arrow" aria-hidden="true">→</span></a>
     </div>

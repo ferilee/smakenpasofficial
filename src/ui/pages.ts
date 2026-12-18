@@ -71,7 +71,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
     </div>
     <noscript><p style="padding:16px;text-align:center">Website ini membutuhkan JavaScript aktif untuk menampilkan konten.</p></noscript>
   </div>
-  <script src="/assets/app.js?v=91"></script>
+  <script src="/assets/app.js?v=92"></script>
 </body>
 </html>`;
 }
@@ -100,7 +100,7 @@ export function adminShell(title = "Dashboard Admin") {
 </head>
 <body class="admin-body">
   <div id="admin"></div>
-  <script src="/assets/admin.js?v=94"></script>
+  <script src="/assets/admin.js?v=95"></script>
 </body>
 </html>`;
 }

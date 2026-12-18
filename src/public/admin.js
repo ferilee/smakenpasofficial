@@ -9,7 +9,7 @@ const resources = {
   agendas: { title: "Agenda", path: "/api/agendas", fields: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"] },
   agendaRegistrations: { title: "Pendaftar Agenda", path: "/api/agenda-registrations", fields: ["agendaId", "schoolName", "participantName"] },
   announcements: { title: "Pengumuman", path: "/api/announcements", fields: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
-  articles: { title: "Berita", path: "/api/articles", fields: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"] },
+  articles: { title: "Berita", path: "/api/articles", fields: ["title", "authorName", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"] },
   comments: { title: "Komentar Berita", path: "/api/comments", fields: ["name", "body", "status", "articleId"] },
   studentInfos: { title: "Info Siswa", path: "/api/student-infos", fields: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"] },
   studentServices: { title: "Layanan Siswa", path: "/api/student-services", fields: ["title", "description", "url", "icon", "sortOrder", "isActive"] },
@@ -434,6 +434,7 @@ function fieldLabel(field) {
     coverUrl: "URL Gambar Sampul",
     status: "Status",
     category: "Kategori",
+    authorName: "Nama Penulis",
     publishedAt: "Tanggal Terbit"
   };
   if (labels[field]) return labels[field];
@@ -541,6 +542,18 @@ function formFields(config, item = {}) {
         return `<div class="field"><label>${fieldLabel(field)}</label><p class="hint">Rubrik: Serambi Guru (otomatis untuk penulis)</p></div>`;
       }
       return "";
+    }
+    if (field === "authorName" && config.path === "/api/articles") {
+      // Nama penulis tampil publik pada kartu dan halaman berita. Admin dan
+      // Waka Humas boleh menetapkan penulis asli; editor lain terkunci pada
+      // namanya sendiri (ditegakkan juga di server).
+      const canSetAuthor = currentAdminUser?.role === "admin"
+        || (currentAdminUser?.role === "editor" && currentAdminUser?.editorGroup === "humas");
+      if (canSetAuthor) {
+        return `<div class="field"><label>Nama Penulis</label><input name="${field}" value="${value}" placeholder="Nama penulis berita"><p class="hint">Tampil publik sebagai penulis berita. Kosongkan saat membuat berita baru untuk memakai nama Anda; kosongkan pada berita lama untuk menampilkan Redaksi SMKN Pasirian.</p></div>`;
+      }
+      const shownAuthor = String(item[field] || currentAdminUser?.name || "").trim();
+      return `<div class="field"><label>Nama Penulis</label><p class="hint">Ditulis oleh ${esc(shownAuthor || "Redaksi SMKN Pasirian")} (otomatis)</p></div>`;
     }
     if (field === "category" && config.path === "/api/articles") {
       const options = ["Prestasi", "Kegiatan", "Pengumuman", "Umum"];

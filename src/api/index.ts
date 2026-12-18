@@ -114,7 +114,7 @@ const tableFields = {
   agendas: ["title", "startDate", "endDate", "location", "description", "status", "registrationEnabled", "registrationSchools", "workshopEnabled"],
   agendaRegistrations: ["agendaId", "schoolName", "participantName"],
   announcements: ["title", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
-  articles: ["title", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"],
+  articles: ["title", "authorName", "slug", "excerpt", "content", "coverUrl", "status", "rubric", "category", "majorId", "publishedAt"],
   comments: ["articleId", "userId", "name", "body", "status"],
   studentInfos: ["title", "category", "content", "isPriority", "attachmentUrl", "status", "publishedAt"],
   studentServices: ["title", "description", "url", "icon", "sortOrder", "isActive"],
@@ -567,7 +567,19 @@ function crud(app: Hono, path: string, table: AnyTable, resource: keyof typeof t
     }
     if (resource === "articles") {
       data.updatedBy = user.name;
-      if (isCreate && !String(data.authorName || "").trim()) data.authorName = user.name;
+      // Nama penulis tampil publik. Admin dan Waka Humas boleh menetapkan
+      // penulis asli (mis. berita kiriman lewat WhatsApp); editor lain
+      // terkunci pada namanya sendiri dan tidak bisa mengubah penulis.
+      const canSetAuthor = user.role === "admin"
+        || (user.role === "editor" && normalizeEditorGroup((user as any).editorGroup) === "humas");
+      if (canSetAuthor) {
+        if ("authorName" in data) data.authorName = String(data.authorName || "").trim();
+        if (isCreate && !String(data.authorName || "").trim()) data.authorName = user.name;
+      } else if (isCreate) {
+        data.authorName = user.name;
+      } else {
+        delete data.authorName;
+      }
       // Rubrik Serambi Guru: penulis selalu serambi (server yang menentukan,
       // bukan formulir); editor kelompok lain tidak berhak menetapkan rubrik —
       // buat baru mengikuti bawaan 'berita', ubahan mempertahankan nilai lama.
@@ -1434,6 +1446,7 @@ export function apiRoutes() {
         title: stripHtml(post.title?.rendered),
         excerpt: stripHtml(post.excerpt?.rendered),
         date: post.date,
+        authorName: stripHtml(post._embedded?.author?.[0]?.name),
         link: post.link,
         image: post._embedded?.["wp:featuredmedia"]?.[0]?.source_url ?? ""
       }))));
