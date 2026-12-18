@@ -2,6 +2,7 @@ const app = document.querySelector("#app");
 const state = { home: null, profile: null, session: null, sessionLoaded: false, navUpdates: null };
 let heroTimer = null;
 let pwaRegistered = false;
+let newsFilterState = null;
 const themeStorageKey = "websmakenpas-theme";
 const DEFAULT_HERO_IMAGE = "https://s3.gemastika.or.id/websmakenpas-assets/uploads/1781584867146-1e5eb930-e1e2-439e-af0a-8e27d6e8873d.webp";
 
@@ -1536,11 +1537,12 @@ async function loadProfile() {
 async function homePage() {
   const data = await loadHome();
   let totalMajors = data.majors?.length ?? 0;
+  let allMajors = data.majors || [];
   try {
-    const allMajors = await api("/api/majors");
-    if (Array.isArray(allMajors) && allMajors.length) totalMajors = allMajors.length;
+    const rows = await api("/api/majors");
+    if (Array.isArray(rows) && rows.length) { allMajors = rows; totalMajors = rows.length; }
   } catch { /* pakai jumlah unggulan bila daftar penuh gagal dimuat */ }
-  const latestNews = (await loadMergedNews()).slice(0, 3);
+  const latestNews = (await loadMergedNews(allMajors)).slice(0, 3);
   const todayKey = dateKey(new Date());
   const upcomingAgendas = (data.agendas || []).filter((item) => dateKey(item.endDate || item.startDate) >= todayKey).length;
   const banners = data.banners?.length
@@ -2978,7 +2980,7 @@ function newsCard(item, variant = "") {
       <img src="${esc(image)}" alt="${esc(item.title || "Berita Sekolah")}">
     </a>
     <div class="news-card-body">
-      <span class="badge">${esc(dateId(item.date))}</span>${item.category ? ` <span class="badge">${esc(item.category)}</span>` : ""}
+      <span class="badge">${esc(dateId(item.date))}</span>${item.category ? ` <a class="badge news-filter-badge" href="/berita?kategori=${encodeURIComponent(item.category)}">${esc(item.category)}</a>` : ""}${item.majorName ? ` <a class="badge news-filter-badge news-major-badge" href="/berita?jurusan=${encodeURIComponent(item.majorSlug || "sekolah")}">${esc(item.majorName)}</a>` : ""}
       <h3>${esc(item.title || "Berita Sekolah")}</h3>
       <p class="news-card-byline">oleh ${esc(articleAuthorName(item.authorName))}</p>
       <p>${esc(item.excerpt || excerptFromContent(item.content) || "Informasi terbaru dari sekolah.")}</p>
@@ -2987,9 +2989,13 @@ function newsCard(item, variant = "") {
   </article>`;
 }
 
-function localArticleCardItem(article) {
+function localArticleCardItem(article, majors = []) {
+  const major = (majors || []).find((item) => Number(item.id) === Number(article.majorId));
   return {
-    category: article.category || "",
+    category: article.category || "Umum",
+    majorId: article.majorId || null,
+    majorName: major?.name || "",
+    majorSlug: major?.slug || "",
     authorName: article.authorName || "",
     title: article.title,
     date: article.publishedAt,
@@ -3000,14 +3006,16 @@ function localArticleCardItem(article) {
   };
 }
 
-async function loadMergedNews() {
+async function loadMergedNews(majors = []) {
   const [wpResult, localResult] = await Promise.allSettled([
     api("/api/public/wordpress"),
     api("/api/public/articles")
   ]);
-  const wpItems = wpResult.status === "fulfilled" && Array.isArray(wpResult.value) ? wpResult.value : [];
+  const wpItems = wpResult.status === "fulfilled" && Array.isArray(wpResult.value)
+    ? wpResult.value.map((item) => ({ category: "Umum", majorId: null, majorName: "", majorSlug: "", content: "", ...item }))
+    : [];
   const localItems = localResult.status === "fulfilled" && Array.isArray(localResult.value)
-    ? localResult.value.map(localArticleCardItem)
+    ? localResult.value.map((article) => localArticleCardItem(article, majors))
     : [];
   return [...localItems, ...wpItems].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 }
@@ -3026,9 +3034,17 @@ async function articlePage(slug) {
   const cover = validImageUrl(article.coverUrl) || "";
   const isSerambi = String(article.rubric || "") === "serambi";
   const authorName = articleAuthorName(article.authorName);
+  let articleMajor = null;
+  if (article.majorId) {
+    try {
+      const majors = await api("/api/majors");
+      articleMajor = (Array.isArray(majors) ? majors : []).find((item) => Number(item.id) === Number(article.majorId)) || null;
+    } catch { articleMajor = null; }
+  }
+  const majorMeta = articleMajor ? ` · <a href="/berita?jurusan=${encodeURIComponent(articleMajor.slug || "")}">${esc(articleMajor.name)}</a>` : "";
   const hero = isSerambi
     ? `<section class="page-hero"><div class="container"><span class="badge serambi-badge">Serambi Guru</span><h1>${esc(article.title)}</h1><p>Serambi Guru · ${dateId(article.publishedAt)} · Ditulis oleh ${esc(authorName)}</p></div></section>`
-    : pageHero(esc(article.title), `${esc(article.category || "Berita Sekolah")} · ${dateId(article.publishedAt)} · Ditulis oleh ${esc(authorName)}`);
+    : pageHero(esc(article.title), `${esc(article.category || "Berita Sekolah")}${majorMeta} · ${dateId(article.publishedAt)} · Ditulis oleh ${esc(authorName)}`);
   return layout(`<main>
     ${hero}
     <section><div class="container article-container">
@@ -3218,19 +3234,131 @@ async function setupComments() {
   });
 }
 
+const NEWS_CATEGORIES = ["Prestasi", "Kegiatan", "Pengumuman", "Umum"];
+
+function normalizeNewsSearch(value) {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function newsMatchesFilters(item, filters) {
+  if (filters.jurusan === "sekolah" && item.majorId) return false;
+  if (filters.jurusan && filters.jurusan !== "sekolah" && item.majorSlug !== filters.jurusan) return false;
+  if (filters.kategori && String(item.category || "Umum") !== filters.kategori) return false;
+  const terms = normalizeNewsSearch(filters.q).split(" ").filter(Boolean);
+  if (!terms.length) return true;
+  const haystack = normalizeNewsSearch([
+    item.title, item.excerpt, item.content, item.authorName,
+    item.category, item.majorName, "berita sekolah"
+  ].join(" "));
+  return terms.every((term) => haystack.includes(term));
+}
+
+function newsFilterLabel(filters, majors) {
+  const parts = [];
+  if (filters.jurusan === "sekolah") parts.push("Berita Sekolah/Umum");
+  else if (filters.jurusan) parts.push(majors.find((item) => item.slug === filters.jurusan)?.name || filters.jurusan);
+  if (filters.kategori) parts.push(`Kategori ${filters.kategori}`);
+  if (filters.q) parts.push(`Kata kunci “${filters.q}”`);
+  return parts.join(" · ");
+}
+
+function newsFilterResultsHtml(items, filters, majors) {
+  const label = newsFilterLabel(filters, majors);
+  return `<div class="agenda-group news-filter-results">
+    <div class="agenda-group-head">
+      <div>
+        <p>Hasil Filter</p>
+        <h2>${esc(label || "Semua Berita")}</h2>
+      </div>
+      <span class="badge">${items.length} berita</span>
+    </div>
+    ${items.length
+      ? `<div class="news-card-grid">${items.map((item) => newsCard(item)).join("")}</div>`
+      : `<p class="empty">Belum ada berita yang cocok dengan filter ini. Coba jurusan, kategori, atau kata kunci lain.</p>`}
+  </div>`;
+}
+
+function setupNewsFilters() {
+  const form = document.querySelector("[data-news-filter-form]");
+  const results = document.querySelector("[data-news-results]");
+  if (!form || !results || !newsFilterState) return;
+  const search = form.querySelector("[name=q]");
+  const majorSelect = form.querySelector("[name=jurusan]");
+  const categorySelect = form.querySelector("[name=kategori]");
+  const status = form.querySelector("[data-news-filter-status]");
+  const reset = form.querySelector("[data-news-filter-reset]");
+  let timer = null;
+
+  const apply = () => {
+    const filters = {
+      jurusan: majorSelect.value,
+      kategori: categorySelect.value,
+      q: search.value.trim()
+    };
+    const active = Boolean(filters.jurusan || filters.kategori || filters.q);
+    const filtered = newsFilterState.items.filter((item) => newsMatchesFilters(item, filters));
+    results.innerHTML = active
+      ? newsFilterResultsHtml(filtered, filters, newsFilterState.majors)
+      : newsFilterState.defaultHtml;
+    if (!active) setupNewsArchive();
+    status.textContent = active
+      ? `${filtered.length} berita ditemukan${newsFilterLabel(filters, newsFilterState.majors) ? ` untuk ${newsFilterLabel(filters, newsFilterState.majors)}` : ""}.`
+      : `${newsFilterState.items.length} berita ditampilkan.`;
+    reset.hidden = !active;
+    const params = new URLSearchParams();
+    if (filters.jurusan) params.set("jurusan", filters.jurusan);
+    if (filters.kategori) params.set("kategori", filters.kategori);
+    if (filters.q) params.set("q", filters.q);
+    history.replaceState(null, "", `/berita${params.toString() ? `?${params}` : ""}`);
+  };
+
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(apply, 180);
+  });
+  majorSelect.addEventListener("change", apply);
+  categorySelect.addEventListener("change", apply);
+  reset.addEventListener("click", () => {
+    search.value = "";
+    majorSelect.value = "";
+    categorySelect.value = "";
+    apply();
+    search.focus();
+  });
+  form.addEventListener("submit", (event) => event.preventDefault());
+}
+
 async function beritaPage() {
   const data = await loadHome();
-  const items = await loadMergedNews();
+  let majors = data.majors || [];
+  try {
+    const rows = await api("/api/majors");
+    if (Array.isArray(rows) && rows.length) majors = rows;
+  } catch { /* pakai daftar jurusan dari beranda bila gagal */ }
+  const items = await loadMergedNews(majors);
   const latest = items[0];
   const otherNews = items.slice(1, 5);
   const archiveNews = items.slice(5);
   const archiveSource = archiveNews.length ? archiveNews : items.slice(1);
   const wordpressUrl = data.settings?.wordpressUrl || "https://www.smkpasirian-lmj.sch.id/blog/category/berita";
-  return layout(`<main>
-    ${pageHero("Berita Sekolah", "Kabar terbaru, dokumentasi kegiatan, dan informasi publikasi sekolah.")}
-    <section class="news-list-section">
-      <div class="container">
-        <div class="agenda-layout news-layout">
+  const params = new URLSearchParams(location.search);
+  const requestedMajor = String(params.get("jurusan") || "").trim();
+  const filters = {
+    jurusan: requestedMajor === "sekolah" || majors.some((item) => item.slug === requestedMajor) ? requestedMajor : "",
+    kategori: NEWS_CATEGORIES.includes(params.get("kategori")) ? params.get("kategori") : "",
+    q: String(params.get("q") || "").trim().slice(0, 120)
+  };
+  const filterActive = Boolean(filters.jurusan || filters.kategori || filters.q);
+  const filtered = items.filter((item) => newsMatchesFilters(item, filters));
+  const majorCount = (slug) => items.filter((item) => item.majorSlug === slug).length;
+  const schoolCount = items.filter((item) => !item.majorId).length;
+  const categoryCount = (category) => items.filter((item) => String(item.category || "Umum") === category).length;
+  const defaultHtml = `<div class="agenda-layout news-layout">
           <div class="agenda-main-column">
             <div class="agenda-group">
               <div class="agenda-group-head">
@@ -3275,7 +3403,36 @@ async function beritaPage() {
               <a class="btn" href="${esc(wordpressUrl)}" target="_blank" rel="noopener noreferrer">Buka Blog Sekolah</a>
             </div>
           </aside>
-        </div>
+        </div>`;
+  newsFilterState = { items, majors, defaultHtml };
+  return layout(`<main>
+    ${pageHero("Berita Sekolah", "Kabar terbaru, dokumentasi kegiatan, dan informasi publikasi sekolah.")}
+    <section class="news-list-section">
+      <div class="container">
+        <form class="news-filter-panel" data-news-filter-form>
+          <div class="news-filter-field news-filter-search">
+            <label for="news-filter-q">Cari berita</label>
+            <input id="news-filter-q" name="q" type="search" value="${esc(filters.q)}" placeholder="Kata kunci, judul, penulis…" autocomplete="off">
+          </div>
+          <div class="news-filter-field">
+            <label for="news-filter-major">Jurusan</label>
+            <select id="news-filter-major" name="jurusan">
+              <option value="" ${filters.jurusan === "" ? "selected" : ""}>Semua Jurusan (${items.length})</option>
+              <option value="sekolah" ${filters.jurusan === "sekolah" ? "selected" : ""}>Berita Sekolah/Umum (${schoolCount})</option>
+              ${majors.map((major) => `<option value="${esc(major.slug || "")}" ${filters.jurusan === major.slug ? "selected" : ""}>${esc(major.name)} (${majorCount(major.slug)})</option>`).join("")}
+            </select>
+          </div>
+          <div class="news-filter-field">
+            <label for="news-filter-category">Kategori</label>
+            <select id="news-filter-category" name="kategori">
+              <option value="" ${filters.kategori === "" ? "selected" : ""}>Semua Kategori (${items.length})</option>
+              ${NEWS_CATEGORIES.map((category) => `<option value="${category}" ${filters.kategori === category ? "selected" : ""}>${category} (${categoryCount(category)})</option>`).join("")}
+            </select>
+          </div>
+          <button class="btn ghost news-filter-reset" type="button" data-news-filter-reset ${filterActive ? "" : "hidden"}>Reset Filter</button>
+          <p class="news-filter-status" data-news-filter-status aria-live="polite">${filterActive ? `${filtered.length} berita ditemukan untuk ${esc(newsFilterLabel(filters, majors))}.` : `${items.length} berita ditampilkan.`}</p>
+        </form>
+        <div data-news-results>${filterActive ? newsFilterResultsHtml(filtered, filters, majors) : defaultHtml}</div>
       </div>
     </section>
   </main>`, data);
@@ -3361,10 +3518,13 @@ async function majorDetailPage(slug) {
             <span class="major-profile-tag">${esc(fieldCategoryLabel(major.fieldCategory))}</span>
             ${renderMajorProfileAccordion(profileMarkdown)}
           </article>
-          ${majorNews.length ? `<div class="major-news-section">
+          <div class="major-news-section">
             ${sectionHead("Berita & Kegiatan Jurusan", `Kabar terbaru dari ${esc(major.name)}.`)}
-            <div class="news-card-grid">${majorNews.map((article) => newsCard(localArticleCardItem(article))).join("")}</div>
-          </div>` : ""}
+            ${majorNews.length
+              ? `<div class="news-card-grid">${majorNews.map((article) => newsCard(localArticleCardItem(article, majors))).join("")}</div>`
+              : `<p class="empty">Belum ada berita untuk jurusan ini.</p>`}
+            <div class="actions"><a class="btn secondary" href="/berita?jurusan=${encodeURIComponent(major.slug || "")}">Lihat Semua Berita Jurusan Ini</a></div>
+          </div>
           <div class="actions major-detail-actions">
             ${major.profileCtaUrl ? `<a class="btn secondary" href="${esc(major.profileCtaUrl)}" target="_blank" rel="noopener noreferrer">${esc(major.profileCtaLabel || "Lihat Album Foto/Video")}</a>` : ""}
             <a class="btn" href="/program-keahlian">Kembali ke Program Keahlian</a>
@@ -3603,6 +3763,7 @@ async function render() {
     setupAgendaCalendar();
     setupAgendaList();
     setupNewsArchive();
+    setupNewsFilters();
     setupTestimonialForm();
     setupTestimonialCarousel();
     setupManagementModal();

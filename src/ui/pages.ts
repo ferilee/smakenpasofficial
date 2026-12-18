@@ -56,7 +56,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/assets/app.css?v=92">
+  <link rel="stylesheet" href="/assets/app.css?v=93">
 </head>
 <body>
   <div id="app">
@@ -71,7 +71,7 @@ export function appShell(title = "Website Sekolah", requestUrl?: string, meta?: 
     </div>
     <noscript><p style="padding:16px;text-align:center">Website ini membutuhkan JavaScript aktif untuk menampilkan konten.</p></noscript>
   </div>
-  <script src="/assets/app.js?v=92"></script>
+  <script src="/assets/app.js?v=93"></script>
 </body>
 </html>`;
 }
@@ -96,7 +96,7 @@ export function adminShell(title = "Dashboard Admin") {
       document.documentElement.dataset.theme = theme;
     })();
   </script>
-  <link rel="stylesheet" href="/assets/app.css?v=92">
+  <link rel="stylesheet" href="/assets/app.css?v=93">
 </head>
 <body class="admin-body">
   <div id="admin"></div>
