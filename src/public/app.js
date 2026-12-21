@@ -592,10 +592,10 @@ function inlineMarkdown(value) {
 function parseMarkdownPair(line) {
   const match = String(line || "").match(/^([A-Za-z0-9][^:\/]{0,40}?)\s*:\s+(.+)$/);
   if (!match) return null;
-  return {
-    label: match[1].trim(),
-    value: match[2].trim()
-  };
+  const label = match[1].trim();
+  const value = match[2].trim();
+  if (label.length > 32 || label.split(/\s+/).length > 5 || value.length > 140) return null;
+  return { label, value };
 }
 
 function renderMarkdownBlock(value) {
@@ -619,6 +619,12 @@ function renderMarkdownBlock(value) {
       continue;
     }
     const pair = parseMarkdownPair(line);
+    const longPair = !pair ? String(line).match(/^([A-Za-z0-9][^:\/]{0,40}?)\s*:\s+(.+)$/) : null;
+    if (longPair) {
+      flushList();
+      blocks.push(`<p><strong>${inlineMarkdown(longPair[1].trim())}:</strong> ${inlineMarkdown(longPair[2].trim())}</p>`);
+      continue;
+    }
     if (pair) {
       flushList();
       const pairs = [pair];
@@ -1112,14 +1118,21 @@ function agendaListSection(agendas = []) {
     const end = item.endDate ? dateId(item.endDate) : "";
     return end ? `${start} - ${end}` : start;
   };
+  const statusLabel = (status) => ({
+    scheduled: "Terjadwal",
+    ongoing: "Berlangsung",
+    completed: "Selesai",
+    cancelled: "Dibatalkan",
+    canceled: "Dibatalkan"
+  }[String(status || "").toLowerCase()] || status);
   const renderCards = (collection, emptyText) => collection.length ? collection.map((item) => `
     <article class="agenda-card">
       <div class="agenda-card-top">
         <span class="badge">${esc(renderRange(item))}</span>
-        ${item.status ? `<span class="agenda-status">${esc(item.status)}</span>` : ""}
+        ${item.status ? `<span class="agenda-status">${esc(statusLabel(item.status))}</span>` : ""}
       </div>
       <h3>${esc(item.title || "Agenda Sekolah")}</h3>
-      <p class="agenda-card-location">${esc(item.location || "-")}</p>
+      <p class="agenda-card-location"><span>Lokasi</span>${esc(item.location || "-")}</p>
       <div class="agenda-card-description markdown-content">${renderMarkdownBlock(item.description || "-")}</div>
       <div class="agenda-card-actions">
         <button class="btn" type="button" data-agenda-open="${item.id}">Lihat Detail</button>
