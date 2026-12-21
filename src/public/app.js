@@ -520,7 +520,7 @@ function facilitiesSection(facilities = []) {
 function majorsHomeSection(majors = []) {
   if (!majors.length) return "";
   return `<section><div class="container">
-    ${sectionHead("Program Keahlian Unggulan", "Pilihan konsentrasi keahlian yang bisa dipilih di SMK Negeri Pasirian.", `<a class="btn ghost" href="/program-keahlian">Lihat Semua Program</a>`)}
+    ${sectionHead("Konsentrasi Keahlian Unggulan", "Pilihan konsentrasi keahlian yang bisa dipilih di SMK Negeri Pasirian.", `<a class="btn ghost" href="/program-keahlian">Lihat Semua Konsentrasi</a>`)}
     <div class="grid">${majors.map(majorCard).join("")}</div>
   </div></section>`;
 }
@@ -1542,6 +1542,17 @@ async function homePage() {
     const rows = await api("/api/majors");
     if (Array.isArray(rows) && rows.length) { allMajors = rows; totalMajors = rows.length; }
   } catch { /* pakai jumlah unggulan bila daftar penuh gagal dimuat */ }
+  const featuredMajorSlugs = [
+    "rekayasa-perangkat-lunak",
+    "teknik-komputer-dan-jaringan",
+    "kriya-kreatif-kayu-dan-rotan",
+    "desain-teknik-furnitur",
+    "teknik-kendaraan-ringan",
+    "bisnis-digital"
+  ];
+  const featuredMajors = featuredMajorSlugs
+    .map((slug) => allMajors.find((major) => major.slug === slug))
+    .filter(Boolean);
   const latestNews = (await loadMergedNews(allMajors)).slice(0, 3);
   const todayKey = dateKey(new Date());
   const upcomingAgendas = (data.agendas || []).filter((item) => dateKey(item.endDate || item.startDate) >= todayKey).length;
@@ -1632,7 +1643,7 @@ async function homePage() {
           ${managementSchoolSection(data.profile.management || {})}
         </div>
       </section>
-      ${majorsHomeSection(data.majors || [])}
+      ${majorsHomeSection(featuredMajors.length ? featuredMajors : data.majors || [])}
       ${quickAccessSection(data.settings || {})}
       ${upcomingAgendas ? agendaCalendarSection(data.agendas || []) : ""}
       ${(data.announcements || []).length ? `<section class="soft">
