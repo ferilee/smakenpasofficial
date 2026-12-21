@@ -1138,7 +1138,7 @@ function agendaListSection(agendas = []) {
         <button class="btn" type="button" data-agenda-open="${item.id}">Lihat Detail</button>
       </div>
     </article>
-  `).join("") + `<p class="empty" data-agenda-empty hidden>Tidak ada agenda yang cocok dengan pencarian.</p>` : `<p class="empty" data-agenda-empty>${esc(emptyText)}</p>`;
+  `).join("") + `<p class="empty" data-agenda-empty data-empty-text="${esc(emptyText)}" hidden>${esc(emptyText)}</p>` : `<p class="empty" data-agenda-empty data-empty-text="${esc(emptyText)}">${esc(emptyText)}</p>`;
   const initialQuery = String(new URLSearchParams(location.search).get("q") || "").trim().slice(0, 120);
   return `<section class="agenda-list-section">
     <div class="container">
@@ -2261,7 +2261,11 @@ function setupAgendaList() {
         const empty = group.querySelector("[data-agenda-empty]");
         if (empty) {
           empty.hidden = visible > 0;
-          if (terms.length && visible === 0) empty.textContent = "Tidak ada agenda yang cocok dengan pencarian.";
+          if (visible === 0) {
+            empty.textContent = terms.length
+              ? "Tidak ada agenda yang cocok dengan pencarian."
+              : (empty.dataset.emptyText || "Tidak ada agenda.");
+          }
         }
       });
       if (terms.length && pastList?.hidden) {
