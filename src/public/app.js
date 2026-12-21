@@ -594,7 +594,7 @@ function parseMarkdownPair(line) {
   if (!match) return null;
   const label = match[1].trim();
   const value = match[2].trim();
-  if (label.length > 32 || label.split(/\s+/).length > 5 || value.length > 140) return null;
+  if (label.length > 32 || label.split(/\s+/).length > 5 || value.length > 80) return null;
   return { label, value };
 }
 
@@ -1126,7 +1126,7 @@ function agendaListSection(agendas = []) {
     canceled: "Dibatalkan"
   }[String(status || "").toLowerCase()] || status);
   const renderCards = (collection, emptyText) => collection.length ? collection.map((item) => `
-    <article class="agenda-card">
+    <article class="agenda-card" data-agenda-card="${item.id}">
       <div class="agenda-card-top">
         <span class="badge">${esc(renderRange(item))}</span>
         ${item.status ? `<span class="agenda-status">${esc(statusLabel(item.status))}</span>` : ""}
@@ -1138,30 +1138,39 @@ function agendaListSection(agendas = []) {
         <button class="btn" type="button" data-agenda-open="${item.id}">Lihat Detail</button>
       </div>
     </article>
-  `).join("") : `<p class="empty">${esc(emptyText)}</p>`;
+  `).join("") + `<p class="empty" data-agenda-empty hidden>Tidak ada agenda yang cocok dengan pencarian.</p>` : `<p class="empty" data-agenda-empty>${esc(emptyText)}</p>`;
+  const initialQuery = String(new URLSearchParams(location.search).get("q") || "").trim().slice(0, 120);
   return `<section class="agenda-list-section">
     <div class="container">
+      <form class="agenda-search-panel" data-agenda-search-form>
+        <div class="agenda-search-field">
+          <label for="agenda-search-q">Cari agenda</label>
+          <input id="agenda-search-q" name="q" type="search" value="${esc(initialQuery)}" placeholder="Judul, lokasi, isi, status, atau tanggal…" autocomplete="off">
+        </div>
+        <button class="btn ghost" type="button" data-agenda-search-reset ${initialQuery ? "" : "hidden"}>Reset Pencarian</button>
+        <p class="agenda-search-status" data-agenda-search-status aria-live="polite">${items.length} agenda ditampilkan.</p>
+      </form>
       <div class="agenda-layout">
         <div class="agenda-main-column">
-          <div class="agenda-group">
+          <div class="agenda-group" data-agenda-group>
             <div class="agenda-group-head">
               <div>
                 <p>Hari Ini</p>
                 <h2>Agenda Hari Ini</h2>
               </div>
-              <span class="badge">${todayItems.length} agenda</span>
+              <span class="badge" data-agenda-count>${todayItems.length} agenda</span>
             </div>
             <div class="agenda-card-grid agenda-card-grid-today">
               ${renderCards(todayItems, "Tidak ada agenda hari ini.")}
             </div>
           </div>
-          <div class="agenda-group">
+          <div class="agenda-group" data-agenda-group>
             <div class="agenda-group-head">
               <div>
                 <p>Mendatang</p>
                 <h2>Agenda Mendatang</h2>
               </div>
-              <span class="badge">${upcomingItems.length} agenda</span>
+              <span class="badge" data-agenda-count>${upcomingItems.length} agenda</span>
             </div>
             <div class="agenda-card-grid agenda-card-grid-upcoming">
               ${renderCards(upcomingItems, "Belum ada agenda mendatang.")}
@@ -1169,13 +1178,13 @@ function agendaListSection(agendas = []) {
           </div>
         </div>
         <aside class="agenda-past-column">
-          <div class="agenda-group agenda-past-group">
+          <div class="agenda-group agenda-past-group" data-agenda-group>
             <div class="agenda-group-head">
               <div>
                 <p>Arsip</p>
                 <h2>Agenda Berlalu</h2>
               </div>
-              <span class="badge">${pastItems.length} agenda</span>
+              <span class="badge" data-agenda-count>${pastItems.length} agenda</span>
             </div>
             <div class="agenda-past-controls">
               <label class="agenda-past-sort">
@@ -1186,11 +1195,11 @@ function agendaListSection(agendas = []) {
                   <option value="title"${agendaPastSort === "title" ? " selected" : ""}>Judul A–Z</option>
                 </select>
               </label>
-              <button class="btn ghost agenda-past-toggle" type="button" data-agenda-past-toggle aria-expanded="false" aria-controls="agenda-past-list">
-                Tampilkan agenda berlalu
+              <button class="btn ghost agenda-past-toggle" type="button" data-agenda-past-toggle aria-expanded="true" aria-controls="agenda-past-list">
+                Sembunyikan agenda berlalu
               </button>
             </div>
-            <div class="agenda-card-grid agenda-card-grid-past" id="agenda-past-list" data-agenda-past-list hidden>
+            <div class="agenda-card-grid agenda-card-grid-past" id="agenda-past-list" data-agenda-past-list>
               ${renderCards(pastItems, "Belum ada agenda berlalu.")}
             </div>
           </div>
@@ -2219,6 +2228,67 @@ function setupAgendaList() {
       cards.sort((cardA, cardB) => comparePastAgendas(itemOf(cardA), itemOf(cardB), agendaPastSort));
       cards.forEach((card) => pastList.appendChild(card));
     });
+  }
+  const searchForm = document.querySelector("[data-agenda-search-form]");
+  if (searchForm) {
+    const searchInput = searchForm.querySelector("[name=q]");
+    const searchStatus = searchForm.querySelector("[data-agenda-search-status]");
+    const searchReset = searchForm.querySelector("[data-agenda-search-reset]");
+    const statusText = (status) => ({
+      scheduled: "Terjadwal", ongoing: "Berlangsung", completed: "Selesai",
+      cancelled: "Dibatalkan", canceled: "Dibatalkan"
+    }[String(status || "").toLowerCase()] || status || "");
+    const haystackOf = (item) => normalizeNewsSearch([
+      item.title, item.location, item.description, item.status, statusText(item.status),
+      item.startDate, item.endDate, dateId(item.startDate), dateId(item.endDate)
+    ].join(" "));
+    let searchTimer = null;
+    const applySearch = () => {
+      const query = searchInput.value.trim();
+      const terms = normalizeNewsSearch(query).split(" ").filter(Boolean);
+      let visibleTotal = 0;
+      document.querySelectorAll("[data-agenda-group]").forEach((group) => {
+        let visible = 0;
+        group.querySelectorAll("[data-agenda-card]").forEach((card) => {
+          const item = byId.get(String(card.dataset.agendaCard || ""));
+          const matches = !terms.length || (item && terms.every((term) => haystackOf(item).includes(term)));
+          card.hidden = !matches;
+          if (matches) visible += 1;
+        });
+        visibleTotal += visible;
+        const count = group.querySelector("[data-agenda-count]");
+        if (count) count.textContent = `${visible} agenda`;
+        const empty = group.querySelector("[data-agenda-empty]");
+        if (empty) {
+          empty.hidden = visible > 0;
+          if (terms.length && visible === 0) empty.textContent = "Tidak ada agenda yang cocok dengan pencarian.";
+        }
+      });
+      if (terms.length && pastList?.hidden) {
+        pastList.hidden = false;
+        const toggle = document.querySelector("[data-agenda-past-toggle]");
+        if (toggle) {
+          toggle.setAttribute("aria-expanded", "true");
+          toggle.textContent = "Sembunyikan agenda berlalu";
+        }
+      }
+      searchStatus.textContent = terms.length
+        ? `${visibleTotal} agenda ditemukan untuk “${query}”.`
+        : `${agendas.length} agenda ditampilkan.`;
+      searchReset.hidden = !terms.length;
+      history.replaceState(null, "", `/agenda${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+    };
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(applySearch, 180);
+    });
+    searchReset.addEventListener("click", () => {
+      searchInput.value = "";
+      applySearch();
+      searchInput.focus();
+    });
+    searchForm.addEventListener("submit", (event) => event.preventDefault());
+    applySearch();
   }
   modal.querySelectorAll("[data-agenda-list-close]").forEach((button) => button.addEventListener("click", closeModal));
   document.addEventListener("keydown", (event) => {
