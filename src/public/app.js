@@ -1345,6 +1345,12 @@ function teacherStatusLabel(status) {
   return status || "";
 }
 
+function teacherScheduleButton(item) {
+  const ids = state.home?.scheduleTeacherIds || [];
+  if (!ids.map(String).includes(String(item.id))) return "";
+  return `<button class="major-btn teacher-schedule-btn" type="button" data-teacher-schedule="${esc(item.id)}" data-teacher-name="${esc(item.name)}">LIHAT JADWAL MENGAJAR</button>`;
+}
+
 function teacherCard(item) {
   const image = validImageUrl(item.photoUrl) || makeMajorIllustration(item.name, Number(item.id || 0));
   const detailUrl = `/guru-tendik/${encodeURIComponent(item.id || "")}`;
@@ -1356,6 +1362,7 @@ function teacherCard(item) {
       <h3>${esc(item.name)}</h3>
       <p class="teacher-meta">${esc(item.position || item.subject || "Guru / Tendik")}</p>
       <a class="major-btn" href="${detailUrl}">LIHAT DETAIL GURU &#8594;</a>
+      ${teacherScheduleButton(item)}
     </div>
   </article>`;
 }
@@ -1386,6 +1393,7 @@ function teacherSpotlight(item, title, note = "") {
         ${item.status ? `<div><strong>Status</strong><span>${esc(teacherStatusLabel(item.status))}</span></div>` : ""}
       </div>
       <a class="major-btn" href="${detailUrl}">LIHAT DETAIL GURU &#8594;</a>
+      ${teacherScheduleButton(item)}
     </div>
   </article>`;
 }
@@ -1407,6 +1415,7 @@ function teacherPrincipalSpotlight(item) {
         ${item.status ? `<div><strong>Status</strong><span>${esc(teacherStatusLabel(item.status))}</span></div>` : ""}
       </div>
       <a class="major-btn" href="${detailUrl}">LIHAT DETAIL GURU &#8594;</a>
+      ${teacherScheduleButton(item)}
     </div>
   </article>`;
 }
@@ -2300,6 +2309,67 @@ function setupAgendaList() {
     if (regModal && !regModal.hidden && regModal.classList.contains("open")) closeRegModal();
     else if (modal.classList.contains("open")) closeModal();
   });
+}
+
+function setupTeacherScheduleModal() {
+  const buttons = document.querySelectorAll("[data-teacher-schedule]");
+  if (!buttons.length) return;
+  let modal = document.querySelector("[data-teacher-schedule-modal]");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.className = "teacher-schedule-modal";
+    modal.setAttribute("data-teacher-schedule-modal", "");
+    modal.hidden = true;
+    modal.innerHTML = `
+      <div class="teacher-schedule-backdrop" data-teacher-schedule-close></div>
+      <article class="teacher-schedule-box" role="dialog" aria-modal="true" aria-labelledby="teacher-schedule-title">
+        <button class="teacher-schedule-close" type="button" data-teacher-schedule-close aria-label="Tutup">&times;</button>
+        <p class="teacher-schedule-kicker" data-teacher-schedule-semester>Jadwal Mengajar</p>
+        <h3 id="teacher-schedule-title" data-teacher-schedule-title>Jadwal Mengajar</h3>
+        <div data-teacher-schedule-content><p class="empty">Memuat jadwal…</p></div>
+      </article>`;
+    document.body.appendChild(modal);
+  }
+  const title = modal.querySelector("[data-teacher-schedule-title]");
+  const semester = modal.querySelector("[data-teacher-schedule-semester]");
+  const content = modal.querySelector("[data-teacher-schedule-content]");
+  const close = () => { modal.classList.remove("open"); setTimeout(() => { if (!modal.classList.contains("open")) modal.hidden = true; }, 200); };
+  modal.querySelectorAll("[data-teacher-schedule-close]").forEach((el) => el.addEventListener("click", close));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && modal.classList.contains("open")) close(); });
+  buttons.forEach((button) => button.addEventListener("click", async () => {
+    title.textContent = button.dataset.teacherName || "Jadwal Mengajar";
+    semester.textContent = "Jadwal Mengajar";
+    content.innerHTML = '<p class="empty">Memuat jadwal…</p>';
+    modal.hidden = false;
+    requestAnimationFrame(() => modal.classList.add("open"));
+    try {
+      const data = await api(`/api/public/teachers/${encodeURIComponent(button.dataset.teacherSchedule)}/schedule`);
+      semester.textContent = `Jadwal Mengajar ${data.semesterLabel || ""}`.trim();
+      if (!data.items?.length) {
+        content.innerHTML = '<p class="empty">Jadwal mengajar belum tersedia.</p>';
+        return;
+      }
+      const days = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+      content.innerHTML = `
+        <p class="teacher-schedule-total">Total beban mengajar: <strong>${data.totalJp} JP per pekan</strong></p>
+        ${days.map((day) => {
+          const rows = data.items.filter((row) => row.day === day);
+          if (!rows.length) return "";
+          return `<h4 class="teacher-schedule-day">${day}</h4>
+            <div class="teacher-schedule-table-wrap"><table class="teacher-schedule-table">
+              <thead><tr><th>Jam ke</th><th>Waktu</th><th>Mata Pelajaran</th><th>Kelas</th></tr></thead>
+              <tbody>${rows.map((row) => `<tr>
+                <td>${row.periodStart}${row.periodEnd !== row.periodStart ? `–${row.periodEnd}` : ""}</td>
+                <td>${esc(row.timeStart)}–${esc(row.timeEnd)}</td>
+                <td>${esc(row.subjectName)}${row.subjectCode ? ` <span class="teacher-schedule-code">(${esc(row.subjectCode)})</span>` : ""}</td>
+                <td>${esc(row.className)}</td>
+              </tr>`).join("")}</tbody>
+            </table></div>`;
+        }).join("")}`;
+    } catch {
+      content.innerHTML = '<p class="empty">Jadwal mengajar gagal dimuat.</p>';
+    }
+  }));
 }
 
 function setupNewsArchive() {
@@ -3860,6 +3930,7 @@ async function render() {
     setupBackToTop();
     setupAgendaCalendar();
     setupAgendaList();
+    setupTeacherScheduleModal();
     setupNewsArchive();
     setupNewsFilters();
     setupTestimonialForm();

@@ -97,6 +97,21 @@ export const teachers = sqliteTable("teachers", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 
+export const teacherSchedules = sqliteTable("teacher_schedules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  teacherName: text("teacher_name").notNull(),
+  subjectCode: text("subject_code").notNull().default(""),
+  subjectName: text("subject_name").notNull().default(""),
+  className: text("class_name").notNull().default(""),
+  day: text("day").notNull(),
+  periodStart: integer("period_start").notNull(),
+  periodEnd: integer("period_end").notNull(),
+  timeStart: text("time_start").notNull().default(""),
+  timeEnd: text("time_end").notNull().default(""),
+  durationJp: integer("duration_jp").notNull().default(0),
+  semesterLabel: text("semester_label").notNull().default("")
+});
+
 export const facilities = sqliteTable("facilities", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),

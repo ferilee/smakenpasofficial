@@ -1,4 +1,5 @@
 import { sqlite } from "./client";
+import { teacherScheduleSeed, teacherScheduleSemesterLabel } from "./teacher-schedule-seed";
 
 const statements = [
   `CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'admin', editor_group TEXT NOT NULL DEFAULT '', major_id INTEGER NOT NULL DEFAULT 0, address TEXT NOT NULL DEFAULT '', district_id TEXT NOT NULL DEFAULT '', district_name TEXT NOT NULL DEFAULT '', village_id TEXT NOT NULL DEFAULT '', village_name TEXT NOT NULL DEFAULT '', whatsapp TEXT NOT NULL DEFAULT '', google_sub TEXT NOT NULL DEFAULT '', profile_completed INTEGER NOT NULL DEFAULT 0, last_login_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
@@ -6,6 +7,7 @@ const statements = [
   `CREATE TABLE IF NOT EXISTS school_settings (id INTEGER PRIMARY KEY AUTOINCREMENT, school_name TEXT NOT NULL, tagline TEXT NOT NULL DEFAULT '', logo_url TEXT NOT NULL DEFAULT '', favicon_url TEXT NOT NULL DEFAULT '', theme_color TEXT NOT NULL DEFAULT '#0f766e', address TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', whatsapp TEXT NOT NULL DEFAULT '', social_links TEXT NOT NULL DEFAULT '{}', quick_links TEXT NOT NULL DEFAULT '[]', map_embed TEXT NOT NULL DEFAULT '', wordpress_url TEXT NOT NULL DEFAULT '', ppdb_url TEXT NOT NULL DEFAULT '', meta_description TEXT NOT NULL DEFAULT '', footer_text TEXT NOT NULL DEFAULT '', editor_permissions TEXT NOT NULL DEFAULT '[]', editor_group_permissions TEXT NOT NULL DEFAULT '{}')`,
   `CREATE TABLE IF NOT EXISTS majors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, field_category TEXT NOT NULL DEFAULT '', profile_markdown TEXT NOT NULL DEFAULT '', profile_cta_label TEXT NOT NULL DEFAULT 'Lihat Album Foto/Video', profile_cta_url TEXT NOT NULL DEFAULT '', instagram TEXT NOT NULL DEFAULT '', tiktok TEXT NOT NULL DEFAULT '', facebook TEXT NOT NULL DEFAULT '', youtube TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', competencies TEXT NOT NULL DEFAULT '', career_prospects TEXT NOT NULL DEFAULT '', practice_facilities TEXT NOT NULL DEFAULT '', productive_teachers TEXT NOT NULL DEFAULT '', achievements TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', is_featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS teachers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, photo_url TEXT NOT NULL DEFAULT '', position TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', expertise TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS teacher_schedules (id INTEGER PRIMARY KEY AUTOINCREMENT, teacher_name TEXT NOT NULL, subject_code TEXT NOT NULL DEFAULT '', subject_name TEXT NOT NULL DEFAULT '', class_name TEXT NOT NULL DEFAULT '', day TEXT NOT NULL, period_start INTEGER NOT NULL, period_end INTEGER NOT NULL, time_start TEXT NOT NULL DEFAULT '', time_end TEXT NOT NULL DEFAULT '', duration_jp INTEGER NOT NULL DEFAULT 0, semester_label TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS facilities (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image_url TEXT NOT NULL DEFAULT '', is_featured INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS galleries (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, category TEXT NOT NULL DEFAULT 'Kegiatan', description TEXT NOT NULL DEFAULT '', cover_url TEXT NOT NULL DEFAULT '', album_url TEXT NOT NULL DEFAULT '', show_on_home INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS gallery_items (id INTEGER PRIMARY KEY AUTOINCREMENT, gallery_id INTEGER NOT NULL REFERENCES galleries(id) ON DELETE CASCADE, type TEXT NOT NULL DEFAULT 'image', title TEXT NOT NULL DEFAULT '', file_url TEXT NOT NULL DEFAULT '', youtube_url TEXT NOT NULL DEFAULT '', is_featured INTEGER NOT NULL DEFAULT 0)`,
@@ -32,6 +34,13 @@ const statements = [
 export function migrate() {
   const transaction = sqlite.transaction(() => {
     for (const statement of statements) sqlite.run(statement);
+    const scheduleCount = sqlite.prepare("SELECT COUNT(*) AS total FROM teacher_schedules").get() as { total: number };
+    if (!scheduleCount.total) {
+      const insertSchedule = sqlite.prepare(
+        "INSERT INTO teacher_schedules (teacher_name, subject_code, subject_name, class_name, day, period_start, period_end, time_start, time_end, duration_jp, semester_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      );
+      for (const row of teacherScheduleSeed) insertSchedule.run(...row, teacherScheduleSemesterLabel);
+    }
     const agendaColumns = sqlite.prepare("PRAGMA table_info(agendas)").all() as { name: string }[];
     if (!agendaColumns.some((column) => column.name === "registration_enabled")) {
       sqlite.run("ALTER TABLE agendas ADD COLUMN registration_enabled INTEGER NOT NULL DEFAULT 0");

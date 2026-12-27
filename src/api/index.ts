@@ -26,6 +26,7 @@ import {
   studentAnnouncements,
   studentInfos,
   studentServices,
+  teacherSchedules,
   teachers,
   testimonials,
   users,
@@ -126,6 +127,15 @@ const tableFields = {
   complaints: ["name", "reporterRole", "classOrUnit", "phone", "email", "category", "title", "complaint", "attachmentUrl", "expectation", "status"],
   testimonials: ["name", "graduationYear", "occupation", "photoUrl", "whatsapp", "telegram", "instagram", "tiktok", "facebook", "youtube", "message", "status"]
 } as const;
+
+function normalizeTeacherName(value: unknown) {
+  return String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\b(dra|drs|s\.?pd|m\.?m|m\.?pd|s\.?t|s\.?kom|s\.?e|s\.?si|s\.?sn|s\.?s|gr|st)\b/g, " ")
+    .replace(/[^a-z]/g, "");
+}
 
 function sign(value: string) {
   return createHmac("sha256", tokenSecret).update(value).digest("hex");
@@ -964,11 +974,17 @@ export function apiRoutes() {
       db.select().from(schoolSettings).get(),
       db.select().from(schoolProfile).get()
     ]);
+    const scheduleNames = new Set(
+      (await db.select({ teacherName: teacherSchedules.teacherName }).from(teacherSchedules))
+        .map((row) => normalizeTeacherName(row.teacherName))
+    );
+    const homeTeachers = await db.select().from(teachers).where(eq(teachers.status, "active")).limit(999);
     const payload = {
       settings,
       profile: publicProfile(profile),
       banners: await db.select().from(banners).where(eq(banners.isActive, true)).orderBy(asc(banners.sortOrder)),
-      teachers: await db.select().from(teachers).where(eq(teachers.status, "active")).limit(999),
+      teachers: homeTeachers,
+      scheduleTeacherIds: homeTeachers.filter((teacher) => scheduleNames.has(normalizeTeacherName(teacher.name))).map((teacher) => teacher.id),
       majors: await db.select().from(majors).where(eq(majors.isFeatured, true)).limit(6),
       facilities: await db.select().from(facilities).where(eq(facilities.isFeatured, true)).limit(6),
       agendas: await db.select().from(agendas).where(isScheduledAgenda).orderBy(asc(agendas.startDate)),
@@ -984,6 +1000,22 @@ export function apiRoutes() {
     profile: publicProfile(await db.select().from(schoolProfile).get()),
     facilities: await db.select().from(facilities).orderBy(asc(facilities.name))
   })));
+
+  app.get("/public/teachers/:id/schedule", async (c) => {
+    const teacher = await db.select().from(teachers).where(eq(teachers.id, Number(c.req.param("id")))).get();
+    if (!teacher) return c.json(fail("Guru tidak ditemukan.", 404), 404);
+    const key = normalizeTeacherName(teacher.name);
+    const dayOrder: Record<string, number> = { Senin: 1, Selasa: 2, Rabu: 3, Kamis: 4, Jumat: 5, Sabtu: 6 };
+    const items = (await db.select().from(teacherSchedules))
+      .filter((row) => normalizeTeacherName(row.teacherName) === key)
+      .sort((a, b) => (dayOrder[a.day] || 9) - (dayOrder[b.day] || 9) || a.periodStart - b.periodStart);
+    return c.json(ok({
+      teacher: { id: teacher.id, name: teacher.name },
+      semesterLabel: items[0]?.semesterLabel || "",
+      totalJp: items.reduce((sum, row) => sum + row.durationJp, 0),
+      items
+    }));
+  });
 
   app.get("/public/lumajang-districts", async (c) => {
     const rows = await fetchWilayah("districts/3508.json", lumajangDistrictFallback);

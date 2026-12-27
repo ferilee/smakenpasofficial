@@ -4704,3 +4704,21 @@ td { color: var(--ink); }
   }
   .editor-mobile-add span { font-size: 32px; font-weight: 400; line-height: 1; }
 }
+
+.teacher-schedule-btn { margin-top: 8px; width: 100%; cursor: pointer; border: 0; font: inherit; }
+.teacher-schedule-modal { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; }
+.teacher-schedule-modal[hidden] { display: none; }
+.teacher-schedule-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .55); }
+.teacher-schedule-box { position: relative; width: min(760px, 100%); max-height: 88vh; overflow: auto; background: var(--surface); color: var(--ink); border-radius: 20px; padding: 26px; box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+.teacher-schedule-close { position: absolute; top: 12px; right: 14px; border: 0; background: transparent; color: var(--muted); font-size: 30px; line-height: 1; cursor: pointer; }
+.teacher-schedule-kicker { margin: 0 0 4px; color: var(--brand); font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.teacher-schedule-box h3 { margin: 0 36px 10px 0; }
+.teacher-schedule-total { color: var(--muted); }
+.teacher-schedule-day { margin: 18px 0 8px; }
+.teacher-schedule-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.teacher-schedule-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.teacher-schedule-table th, .teacher-schedule-table td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.teacher-schedule-table th { background: var(--surface-muted, rgba(0,0,0,.04)); }
+.teacher-schedule-table tr:last-child td { border-bottom: 0; }
+.teacher-schedule-code { color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) { .teacher-schedule-box { padding: 20px 16px; } }

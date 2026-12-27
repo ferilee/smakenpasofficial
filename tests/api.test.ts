@@ -438,6 +438,31 @@ describe("admin CRUD endpoints", () => {
     expect(Array.isArray(body.data)).toBe(true);
   });
 
+  test("public teacher schedule returns seeded odd-semester blocks", async () => {
+    const create = await adminRequest("/teachers", jsonInit("POST", {
+      name: "Feri Dwi Hermawan, S.Pd",
+      position: "Guru",
+      subject: "Matematika",
+      expertise: "Matematika",
+      status: "active"
+    }));
+    const created = await json(create);
+    expect(create.status).toBe(201);
+
+    const res = await request(`/public/teachers/${created.data.id}/schedule`);
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.data.semesterLabel).toBe("Semester Ganjil 2026/2027");
+    expect(body.data.items.length).toBe(12);
+    expect(body.data.totalJp).toBe(29);
+    expect(body.data.items[0].day).toBe("Senin");
+
+    const home = await json(await request("/public/home"));
+    expect(home.data.scheduleTeacherIds).toContain(created.data.id);
+
+    await adminRequest(`/teachers/${created.data.id}`, { method: "DELETE" });
+  });
+
   test("teachers can be deleted and missing IDs return 404", async () => {
     const create = await adminRequest("/teachers", jsonInit("POST", {
       name: "Guru Hapus Test",
