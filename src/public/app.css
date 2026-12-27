@@ -4723,3 +4723,6 @@ td { color: var(--ink); }
 .teacher-schedule-table tr:last-child td { border-bottom: 0; }
 .teacher-schedule-code { color: var(--muted); font-size: 12px; }
 @media (max-width: 560px) { .teacher-schedule-box { padding: 20px 16px; } }
+
+.teacher-search-panel { margin-bottom: 24px; }
+[data-teacher-search-results][hidden], [data-teacher-tabs-shell][hidden] { display: none; }

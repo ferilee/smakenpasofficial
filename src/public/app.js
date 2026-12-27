@@ -1354,7 +1354,7 @@ function teacherScheduleButton(item) {
 function teacherCard(item) {
   const image = validImageUrl(item.photoUrl) || makeMajorIllustration(item.name, Number(item.id || 0));
   const detailUrl = `/guru-tendik/${encodeURIComponent(item.id || "")}`;
-  return `<article class="major-card teacher-card">
+  return `<article class="major-card teacher-card" data-teacher-search="${esc(normalizeNewsSearch([item.name, item.position, item.subject, item.expertise, teacherCategory(item)].join(" ")))}">
     <div class="major-image-wrap">
       <img class="major-image teacher-image" src="${esc(image)}" alt="${esc(item.name)}">
     </div>
@@ -1470,10 +1470,24 @@ function teachersTabbedSections(teachers = []) {
   const ketuaCards = grouped.ketua.map((item) => teacherSpotlight(item, "Ketua K3", "Penggerak konsentrasi keahlian dan koordinasi jurusan.")).join("");
   const guruCards = grouped.guru.map((item) => teacherCard(item)).join("");
   const tendikCards = grouped.tendik.map((item) => teacherCard(item)).join("");
+  const initialQuery = typeof location !== "undefined" ? (new URLSearchParams(location.search).get("q") || "") : "";
+  const searchCards = teachers.map((item) => teacherCard(item)).join("");
   return `
     <section class="teacher-tabs-section">
       <div class="container">
-        <div class="teacher-tabs-shell">
+        <form class="agenda-search-panel teacher-search-panel" data-teacher-search-form>
+          <div class="agenda-search-field">
+            <label for="teacher-search-q">Cari nama guru</label>
+            <input id="teacher-search-q" name="q" type="search" value="${esc(initialQuery)}" placeholder="Nama guru, mata pelajaran, atau jabatan…" autocomplete="off">
+          </div>
+          <button class="btn ghost" type="button" data-teacher-search-reset ${initialQuery ? "" : "hidden"}>Reset Pencarian</button>
+          <p class="agenda-search-status" data-teacher-search-status aria-live="polite">${teachers.length} guru &amp; tendik ditampilkan.</p>
+        </form>
+        <div data-teacher-search-results hidden>
+          <div class="majors-grid teacher-grid">${searchCards}</div>
+          <p class="empty" data-teacher-search-empty hidden>Tidak ada guru atau tendik yang cocok dengan pencarian.</p>
+        </div>
+        <div class="teacher-tabs-shell" data-teacher-tabs-shell>
           <input class="teacher-tab-input" type="radio" name="teacher-tab" id="teacher-tab-head" checked>
           <input class="teacher-tab-input" type="radio" name="teacher-tab" id="teacher-tab-waka">
           <input class="teacher-tab-input" type="radio" name="teacher-tab" id="teacher-tab-k3">
@@ -2309,6 +2323,48 @@ function setupAgendaList() {
     if (regModal && !regModal.hidden && regModal.classList.contains("open")) closeRegModal();
     else if (modal.classList.contains("open")) closeModal();
   });
+}
+
+function setupTeacherSearch() {
+  const form = document.querySelector("[data-teacher-search-form]");
+  if (!form) return;
+  const input = form.querySelector("[name=q]");
+  const status = form.querySelector("[data-teacher-search-status]");
+  const reset = form.querySelector("[data-teacher-search-reset]");
+  const results = document.querySelector("[data-teacher-search-results]");
+  const empty = document.querySelector("[data-teacher-search-empty]");
+  const tabsShell = document.querySelector("[data-teacher-tabs-shell]");
+  const cards = [...results.querySelectorAll("[data-teacher-search]")];
+  let timer = null;
+  const applySearch = () => {
+    const query = input.value.trim();
+    const terms = normalizeNewsSearch(query).split(" ").filter(Boolean);
+    let visible = 0;
+    cards.forEach((card) => {
+      const matches = !terms.length || terms.every((term) => card.dataset.teacherSearch.includes(term));
+      card.hidden = !matches;
+      if (matches) visible += 1;
+    });
+    results.hidden = !terms.length;
+    if (tabsShell) tabsShell.hidden = Boolean(terms.length);
+    empty.hidden = visible > 0;
+    status.textContent = terms.length
+      ? `${visible} guru & tendik ditemukan untuk \u201c${query}\u201d.`
+      : `${cards.length} guru & tendik ditampilkan.`;
+    reset.hidden = !terms.length;
+    history.replaceState(null, "", `/guru-tendik${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(applySearch, 180);
+  });
+  reset.addEventListener("click", () => {
+    input.value = "";
+    applySearch();
+    input.focus();
+  });
+  form.addEventListener("submit", (event) => event.preventDefault());
+  applySearch();
 }
 
 function setupTeacherScheduleModal() {
@@ -3930,6 +3986,7 @@ async function render() {
     setupBackToTop();
     setupAgendaCalendar();
     setupAgendaList();
+    setupTeacherSearch();
     setupTeacherScheduleModal();
     setupNewsArchive();
     setupNewsFilters();
