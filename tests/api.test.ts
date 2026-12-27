@@ -461,6 +461,21 @@ describe("admin CRUD endpoints", () => {
     expect(home.data.scheduleTeacherIds).toContain(created.data.id);
 
     await adminRequest(`/teachers/${created.data.id}`, { method: "DELETE" });
+
+    const fauzunCreate = await adminRequest("/teachers", jsonInit("POST", {
+      name: "Muhammad Fauzun, M.Pd I",
+      position: "Guru",
+      subject: "Pendidikan Agama Islam",
+      expertise: "Pendidikan Agama Islam",
+      status: "active"
+    }));
+    const fauzun = await json(fauzunCreate);
+    expect(fauzunCreate.status).toBe(201);
+    const fauzunSchedule = await json(await request(`/public/teachers/${fauzun.data.id}/schedule`));
+    expect(fauzunSchedule.data.items.length).toBeGreaterThan(0);
+    const homeAfter = await json(await request("/public/home"));
+    expect(homeAfter.data.scheduleTeacherIds).toContain(fauzun.data.id);
+    await adminRequest(`/teachers/${fauzun.data.id}`, { method: "DELETE" });
   });
 
   test("teachers can be deleted and missing IDs return 404", async () => {

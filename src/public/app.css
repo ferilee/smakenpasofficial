@@ -4705,7 +4705,8 @@ td { color: var(--ink); }
   .editor-mobile-add span { font-size: 32px; font-weight: 400; line-height: 1; }
 }
 
-.teacher-schedule-btn { margin-top: 8px; width: 100%; cursor: pointer; border: 0; font: inherit; }
+.teacher-schedule-btn { margin-top: 8px; cursor: pointer; background: transparent; color: #ff6a13; border: 2px solid #ff6a13; font-family: inherit; }
+.teacher-schedule-btn:hover, .teacher-schedule-btn:focus-visible { background: #ff6a13; color: #ffffff; }
 .teacher-schedule-modal { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; }
 .teacher-schedule-modal[hidden] { display: none; }
 .teacher-schedule-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .55); }

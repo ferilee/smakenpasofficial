@@ -133,7 +133,7 @@ function normalizeTeacherName(value: unknown) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\b(dra|drs|s\.?pd|m\.?m|m\.?pd|s\.?t|s\.?kom|s\.?e|s\.?si|s\.?sn|s\.?s|gr|st)\b/g, " ")
+    .replace(/\b(dra|drs|s\.?pd\.?\s?i|m\.?pd\.?\s?i|s\.?pd|m\.?m|m\.?pd|s\.?t|s\.?kom|s\.?e|s\.?si|s\.?sn|s\.?s|gr|st)\b/g, " ")
     .replace(/[^a-z]/g, "");
 }
 
